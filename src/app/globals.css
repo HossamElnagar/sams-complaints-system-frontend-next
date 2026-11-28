@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
@@ -20,17 +22,15 @@
   --input-border: #cbd5e1;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #06111f;
-    --foreground: #f1f5f9;
-    
-    --card-bg: #0c1c30;
-    --card-border: #1a3250;
-    --text-muted: #94a3b8;
-    --input-bg: #091626;
-    --input-border: #1e3a5f;
-  }
+.dark {
+  --background: #06111f;
+  --foreground: #f1f5f9;
+  
+  --card-bg: #0c1c30;
+  --card-border: #1a3250;
+  --text-muted: #94a3b8;
+  --input-bg: #091626;
+  --input-border: #1e3a5f;
 }
 
 html {
