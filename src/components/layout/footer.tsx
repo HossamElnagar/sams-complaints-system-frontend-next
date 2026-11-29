@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-
+import { CurrentYear } from './CurrentYear';
 export function Footer() {
   return (
     <footer className="w-full bg-[#07182c] text-slate-300 border-t border-slate-800 mt-auto">
@@ -50,7 +50,7 @@ export function Footer() {
 
         <div className="border-t border-slate-800 mt-8 pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400">
           <div>
-            جميع الحقوق محفوظة © {new Date().getFullYear()} أكاديمية السادات للعلوم الإدارية.
+            جميع الحقوق محفوظة © <CurrentYear/> أكاديمية السادات للعلوم الإدارية.
           </div>
           <div className="mt-2 sm:mt-0">
             بوابة الشكاوى المركزية والتوجيه الذكي
