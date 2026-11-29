@@ -169,3 +169,190 @@ export async function fetchDepartments(branchId: string): Promise<DepartmentItem
   if (!res.ok) return [];
   return data;
 }
+
+export interface StaffItem {
+  _id: string;
+  fullName: string;
+  email: string;
+  role: string;
+  branchId?: {
+    _id: string;
+    name: string;
+    code: string;
+  } | null;
+  departmentId?: {
+    _id: string;
+    name: string;
+    code: string;
+  } | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffStats {
+  totalAdmins: number;
+  activeAdmins: number;
+  activeBranches: number;
+  roleBreakdown: Record<string, number>;
+}
+
+export interface CreateStaffPayload {
+  fullName: string;
+  email: string;
+  password: string;
+  role: string;
+  branchId?: string | null;
+  departmentId?: string | null;
+  isActive?: boolean;
+}
+
+export async function fetchStaffMembers(
+  token: string,
+  filters?: {
+    branchId?: string;
+    departmentId?: string;
+    role?: string;
+    search?: string;
+    isActive?: string;
+  },
+): Promise<StaffItem[]> {
+  const query = new URLSearchParams();
+  if (filters?.branchId) query.set('branchId', filters.branchId);
+  if (filters?.departmentId) query.set('departmentId', filters.departmentId);
+  if (filters?.role) query.set('role', filters.role);
+  if (filters?.search) query.set('search', filters.search);
+  if (filters?.isActive !== undefined && filters?.isActive !== '') {
+    query.set('isActive', filters.isActive);
+  }
+
+  const qs = query.toString();
+  const url = `${API_BASE_URL}/admins${qs ? `?${qs}` : ''}`;
+
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    cache: 'no-store',
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || 'فشل جلب قائمة الموظفين');
+  }
+  return data;
+}
+
+export async function fetchStaffStats(token: string): Promise<StaffStats> {
+  const res = await fetch(`${API_BASE_URL}/admins/stats`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    cache: 'no-store',
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || 'فشل جلب إحصائيات النظام');
+  }
+  return data;
+}
+
+export async function createStaffMember(
+  token: string,
+  payload: CreateStaffPayload,
+): Promise<StaffItem> {
+  const res = await fetch(`${API_BASE_URL}/admins`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    const errorMsg = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+    throw new Error(errorMsg || 'فشل إضافة الموظف');
+  }
+  return data;
+}
+
+export async function toggleStaffActive(token: string, id: string): Promise<StaffItem> {
+  const res = await fetch(`${API_BASE_URL}/admins/${id}/toggle-active`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || 'فشل تعديل حالة الحساب');
+  }
+  return data;
+}
+
+export async function createBranch(
+  token: string,
+  payload: { name: string; code: string; isActive?: boolean },
+): Promise<BranchItem> {
+  const res = await fetch(`${API_BASE_URL}/branches`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    const errorMsg = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+    throw new Error(errorMsg || 'فشل إضافة الفرع');
+  }
+  return data;
+}
+
+export async function createDepartment(
+  token: string,
+  payload: { name: string; code: string; branchId: string; isActive?: boolean },
+): Promise<DepartmentItem> {
+  const res = await fetch(`${API_BASE_URL}/departments`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    const errorMsg = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+    throw new Error(errorMsg || 'فشل إضافة القسم');
+  }
+  return data;
+}
+
+export async function changeStaffPassword(
+  token: string,
+  payload: { currentPassword: string; newPassword: string },
+): Promise<{ message: string }> {
+  const res = await fetch(`${API_BASE_URL}/auth/change-password`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    const errorMsg = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+    throw new Error(errorMsg || 'فشل تغيير كلمة المرور');
+  }
+  return data;
+}
