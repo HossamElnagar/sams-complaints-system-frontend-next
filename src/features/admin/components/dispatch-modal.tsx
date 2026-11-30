@@ -27,7 +27,16 @@ export function DispatchModal({
   branches,
   token,
 }: DispatchModalProps) {
-  const initialBranchId = branches.length > 0 ? branches[0]._id : '';
+  const aiBranchMatch = ticket?.aiAnalysis?.recommendedBranch
+    ? branches.find(
+        (b) =>
+          b.name.trim().toLowerCase() === ticket.aiAnalysis?.recommendedBranch?.trim().toLowerCase() ||
+          b.name.includes(ticket.aiAnalysis?.recommendedBranch || '') ||
+          (ticket.aiAnalysis?.recommendedBranch && ticket.aiAnalysis.recommendedBranch.includes(b.name))
+      )
+    : undefined;
+
+  const initialBranchId = aiBranchMatch?._id || (branches.length > 0 ? branches[0]._id : '');
   const [selectedBranchId, setSelectedBranchId] = useState(initialBranchId);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [selectedDeptId, setSelectedDeptId] = useState('');
@@ -38,6 +47,46 @@ export function DispatchModal({
   const [isLoadingDepartments, setIsLoadingDepartments] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  const handleApplyAi = async () => {
+    if (!ticket?.aiAnalysis) return;
+    const { recommendedBranch, recommendedDepartment } = ticket.aiAnalysis;
+
+    if (recommendedBranch) {
+      const branchMatch = branches.find(
+        (b) =>
+          b.name.trim().toLowerCase() === recommendedBranch.trim().toLowerCase() ||
+          b.name.includes(recommendedBranch) ||
+          recommendedBranch.includes(b.name)
+      );
+
+      if (branchMatch) {
+        setSelectedBranchId(branchMatch._id);
+        setIsEscalated(false);
+        setIsLoadingDepartments(true);
+
+        try {
+          const depts = await fetchDepartments(branchMatch._id);
+          setDepartments(depts);
+          if (recommendedDepartment && depts.length > 0) {
+            const deptMatch = depts.find(
+              (d) =>
+                d.name.trim().toLowerCase() === recommendedDepartment.trim().toLowerCase() ||
+                d.name.includes(recommendedDepartment) ||
+                recommendedDepartment.includes(d.name)
+            );
+            setSelectedDeptId(deptMatch ? deptMatch._id : depts[0]._id);
+          } else if (depts.length > 0) {
+            setSelectedDeptId(depts[0]._id);
+          }
+        } catch {
+          // ignore error
+        } finally {
+          setIsLoadingDepartments(false);
+        }
+      }
+    }
+  };
 
   // Synchronize initial branch if branches loaded after mount
   const activeBranchId = selectedBranchId || (branches.length > 0 ? branches[0]._id : '');
@@ -53,7 +102,18 @@ export function DispatchModal({
       .then((data) => {
         if (!ignore) {
           setDepartments(data);
-          setSelectedDeptId(data.length > 0 ? data[0]._id : '');
+          const aiDeptName = ticket?.aiAnalysis?.recommendedDepartment;
+          if (aiDeptName && data.length > 0) {
+            const deptMatch = data.find(
+              (d) =>
+                d.name.trim().toLowerCase() === aiDeptName.trim().toLowerCase() ||
+                d.name.includes(aiDeptName) ||
+                aiDeptName.includes(d.name)
+            );
+            setSelectedDeptId(deptMatch ? deptMatch._id : data[0]._id);
+          } else {
+            setSelectedDeptId(data.length > 0 ? data[0]._id : '');
+          }
         }
       })
       .catch(() => {
@@ -71,7 +131,7 @@ export function DispatchModal({
     return () => {
       ignore = true;
     };
-  }, [activeBranchId]);
+  }, [activeBranchId, ticket?.aiAnalysis?.recommendedDepartment]);
 
   if (!isOpen || !ticket) return null;
 
@@ -129,6 +189,46 @@ export function DispatchModal({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* AI Advisory Recommendation & Quick Apply */}
+          {ticket.aiAnalysis && (ticket.aiAnalysis.recommendedBranch || ticket.aiAnalysis.recommendedDepartment) && (
+            <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-1.5 font-bold text-blue-950 dark:text-blue-200">
+                  <CompassIcon className="w-4 h-4 text-[#c59b27]" />
+                  <span>
+                    توجيه الذكاء الاصطناعي المقترح
+                    {typeof ticket.aiAnalysis.confidence === 'number' && (
+                      <span className="text-blue-700 dark:text-blue-300 font-normal mr-1">
+                        (درجة الثقة: {Math.round(ticket.aiAnalysis.confidence * 100)}%)
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleApplyAi}
+                  className="px-2.5 py-1 text-[11px] font-bold text-white bg-[#0a2240] hover:bg-[#12335c] dark:bg-[#c59b27] dark:hover:bg-[#dfb136] dark:text-[#07182c] rounded-lg shadow-xs transition-all cursor-pointer"
+                >
+                  اعتماد التوجيه المقترح
+                </button>
+              </div>
+              <div className="text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-4 gap-y-1">
+                <div>
+                  <span className="text-slate-400">الفرع الموصى به:</span>{' '}
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                    {ticket.aiAnalysis.recommendedBranch || 'غير محدد'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400">القسم المقترح:</span>{' '}
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                    {ticket.aiAnalysis.recommendedDepartment || 'غير محدد'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Toggle Escalation to President */}
           <div className="p-4 rounded-xl border border-amber-300 dark:border-amber-900/70 bg-amber-50/60 dark:bg-amber-950/30 flex items-center justify-between">
             <div>
