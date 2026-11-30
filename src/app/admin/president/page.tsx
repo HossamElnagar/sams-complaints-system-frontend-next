@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useTransition } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -34,7 +34,6 @@ import {
 
 export default function PresidentBiDashboardPage() {
   const router = useRouter();
-  const [, startTransition] = useTransition();
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -65,6 +64,10 @@ export default function PresidentBiDashboardPage() {
       if (storedToken && storedAdmin) {
         try {
           const parsedAdmin: AdminUser = JSON.parse(storedAdmin);
+          if (parsedAdmin.role === 'SUPER_ADMIN' || parsedAdmin.role === 'SuperAdmin') {
+            router.push('/admin/system');
+            return;
+          }
           setToken(storedToken);
           setAdminUser(parsedAdmin);
         } catch {
@@ -81,12 +84,21 @@ export default function PresidentBiDashboardPage() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [router]);
 
   // Fetch all analytics datasets asynchronously
   useEffect(() => {
     let ignore = false;
     if (!token) return;
+
+    // Only authorized roles (AcademyPresident, CentralComplaintsHead) should fetch
+    const isAllowed =
+      adminUser?.role === 'AcademyPresident' ||
+      adminUser?.role === 'ACADEMY_PRESIDENT' ||
+      adminUser?.role === 'CentralComplaintsHead' ||
+      adminUser?.role === 'CENTRAL_COMPLAINTS_HEAD';
+
+    if (!isAllowed) return;
 
     Promise.all([
       fetchExecutiveSummary(token),
@@ -118,7 +130,7 @@ export default function PresidentBiDashboardPage() {
     return () => {
       ignore = true;
     };
-  }, [token, refreshTrigger]);
+  }, [token, adminUser, refreshTrigger]);
 
   const handleManualRefresh = () => {
     setIsLoading(true);
@@ -141,16 +153,6 @@ export default function PresidentBiDashboardPage() {
     window.print();
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('sams_token');
-    sessionStorage.removeItem('sams_admin');
-    setToken(null);
-    setAdminUser(null);
-    startTransition(() => {
-      router.push('/');
-    });
-  };
-
   // Auth checking state
   if (isAuthChecking) {
     return (
@@ -163,11 +165,12 @@ export default function PresidentBiDashboardPage() {
     );
   }
 
-  // Access validation (President & SuperAdmin & CentralHead)
+  // Access validation (President & CentralHead)
   const isAuthorized =
     adminUser?.role === 'AcademyPresident' ||
-    adminUser?.role === 'SuperAdmin' ||
-    adminUser?.role === 'CentralComplaintsHead';
+    adminUser?.role === 'ACADEMY_PRESIDENT' ||
+    adminUser?.role === 'CentralComplaintsHead' ||
+    adminUser?.role === 'CENTRAL_COMPLAINTS_HEAD';
 
   if (!token || !adminUser || !isAuthorized) {
     return (
@@ -183,10 +186,10 @@ export default function PresidentBiDashboardPage() {
             هذه البوابة مخصصة حصرياً لرئاسة الأكاديمية والإدارة المركزية للاطلاع على المؤشرات الوطنية واتخاذ القرارات السيادية.
           </p>
           <Link
-            href="/"
+            href={adminUser?.role === 'SUPER_ADMIN' || adminUser?.role === 'SuperAdmin' ? '/admin/system' : '/'}
             className="inline-flex items-center gap-2 px-6 py-2.5 font-bold text-white bg-[#0a2240] hover:bg-[#12335c] dark:bg-[#c59b27] dark:hover:bg-[#dfb136] dark:text-[#07182c] rounded-xl shadow-md transition-all"
           >
-            العودة للرئيسية وتسجيل الدخول
+            {adminUser?.role === 'SUPER_ADMIN' || adminUser?.role === 'SuperAdmin' ? 'الانتقال إلى بوابة إدارة المنظومة' : 'العودة للرئيسية وتسجيل الدخول'}
           </Link>
         </div>
       </div>
@@ -239,10 +242,10 @@ export default function PresidentBiDashboardPage() {
                 <ScaleIcon className="w-4 h-4 text-[#c59b27]" />
                 <span>مكتب رئيس الأكاديمية</span>
                 <span>•</span>
-                <span>بوابة ذكاء الأعمال والتحليلات الوطنية (Executive BI)</span>
+                <span>بوابة ذكاء الأعمال والتحليلات  (Executive BI)</span>
               </div>
               <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-                لوحة الرقابة التنفيذية ومؤشرات الأداء الوطنية
+                لوحة الرقابة التنفيذية ومؤشرات الأداء 
               </h1>
             </div>
 
@@ -251,30 +254,30 @@ export default function PresidentBiDashboardPage() {
               <button
                 type="button"
                 onClick={handlePrint}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-white/10 hover:bg-white/20 text-slate-100 rounded-xl border border-white/20 transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#1e50a2] hover:bg-[#163f80] border border-blue-400/40 rounded-xl shadow-xs transition-all cursor-pointer"
               >
-                <PrinterIcon className="w-4 h-4" />
-                <span>طباعة تقرير الإيجاز</span>
+                <PrinterIcon className="w-4 h-4 text-white" />
+                <span className="font-bold text-white">طباعة تقرير الإيجاز</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleCsvDownload}
                 disabled={isExporting}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-[#c59b27] hover:bg-[#dfb136] text-[#07182c] rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#1e50a2] hover:bg-[#163f80] border border-blue-400/40 rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
               >
-                <DownloadIcon className="w-4 h-4" />
-                <span>{isExporting ? 'جاري التصدير...' : 'تصدير البيانات (CSV)'}</span>
+                <DownloadIcon className="w-4 h-4 text-white" />
+                <span className="font-bold text-white">{isExporting ? 'جاري التصدير...' : 'تصدير البيانات (CSV)'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleManualRefresh}
                 disabled={isLoading}
-                className="p-2 bg-white/10 hover:bg-white/20 text-slate-100 rounded-xl border border-white/20 transition-all cursor-pointer"
+                className="p-2.5 bg-[#1e50a2] hover:bg-[#163f80] text-white rounded-xl border border-blue-400/40 shadow-xs transition-all cursor-pointer"
                 title="تحديث البيانات"
               >
-                <svg className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className={`w-4 h-4 text-white ${isLoading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
               </button>
@@ -284,14 +287,7 @@ export default function PresidentBiDashboardPage() {
                   <UserIcon className="w-3.5 h-3.5" />
                   <span>{adminUser.fullName}</span>
                 </span>
-                <span className="text-slate-300">({adminUser.role === 'AcademyPresident' ? 'رئيس الأكاديمية' : adminUser.role})</span>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="text-rose-400 hover:text-rose-300 mr-1"
-                >
-                  خروج
-                </button>
+                <span className="text-slate-300">({(adminUser.role === 'AcademyPresident' || adminUser.role === 'ACADEMY_PRESIDENT') ? 'رئيس الأكاديمية' : adminUser.role})</span>
               </div>
             </div>
           </div>
@@ -312,13 +308,13 @@ export default function PresidentBiDashboardPage() {
         {/* ── KPI Widgets ── */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
           {/* Card 1: Total Volume */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none relative overflow-hidden">
             <div className="absolute top-0 right-0 w-full h-1 bg-[#0a2240] dark:bg-[#c59b27]" />
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-2">
-              <span>إجمالي الشكاوى الوطنية</span>
-              <BarChartIcon className="w-4 h-4 text-slate-400" />
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-300 text-xs font-semibold mb-2">
+              <span>إجمالي الشكاوى </span>
+              <BarChartIcon className="w-4 h-4 text-[#1e50a2] dark:text-white" />
             </div>
-            <div className="text-3xl font-black text-[#0a2240] dark:text-slate-100">
+            <div className="text-3xl font-black text-[#0a2240] dark:text-white">
               {summary?.totalTickets ?? '...'}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
@@ -327,14 +323,14 @@ export default function PresidentBiDashboardPage() {
           </div>
 
           {/* Card 2: Resolution SLA Rate */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none relative overflow-hidden">
             <div className="absolute top-0 right-0 w-full h-1 bg-emerald-500" />
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-2">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-300 text-xs font-semibold mb-2">
               <span>معدل الإنجاز والحل المعتمد</span>
-              <CheckCircleIcon className="w-4 h-4 text-emerald-500" />
+              <CheckCircleIcon className="w-4 h-4 text-emerald-600 dark:text-white" />
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
+              <span className="text-3xl font-black text-emerald-600 dark:text-white">
                 {summary ? `${summary.resolutionRate}%` : '...'}
               </span>
               <span className="text-xs text-slate-400">({summary?.resolvedTickets || 0} حالة)</span>
@@ -349,13 +345,13 @@ export default function PresidentBiDashboardPage() {
           </div>
 
           {/* Card 3: Presidential Escalations */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none relative overflow-hidden">
             <div className="absolute top-0 right-0 w-full h-1 bg-purple-500" />
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-2">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-300 text-xs font-semibold mb-2">
               <span>الحالات المعروضة على الرئيس</span>
-              <ScaleIcon className="w-4 h-4 text-purple-500" />
+              <ScaleIcon className="w-4 h-4 text-purple-600 dark:text-white" />
             </div>
-            <div className="text-3xl font-black text-purple-600 dark:text-purple-400">
+            <div className="text-3xl font-black text-purple-600 dark:text-white">
               {summary?.escalatedCount ?? '...'}
             </div>
             <p className="text-[11px] text-purple-700 dark:text-purple-300 mt-2 font-medium">
@@ -364,17 +360,17 @@ export default function PresidentBiDashboardPage() {
           </div>
 
           {/* Card 4: Average SLA Hours */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none relative overflow-hidden">
             <div className="absolute top-0 right-0 w-full h-1 bg-[#c59b27]" />
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-2">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-300 text-xs font-semibold mb-2">
               <span>متوسط زمن البت (SLA)</span>
-              <ClockIcon className="w-4 h-4 text-[#c59b27]" />
+              <ClockIcon className="w-4 h-4 text-[#c59b27] dark:text-white" />
             </div>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-3xl font-black text-[#0a2240] dark:text-[#c59b27]">
+              <span className="text-3xl font-black text-[#0a2240] dark:text-white">
                 {summary?.averageResolutionHours ?? '0'}
               </span>
-              <span className="text-xs text-slate-500 font-bold">ساعة</span>
+              <span className="text-xs text-slate-500 dark:text-slate-300 font-bold">ساعة</span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
               من لحظة التسجيل وحتى اعتماد قرار البت
@@ -385,7 +381,7 @@ export default function PresidentBiDashboardPage() {
         {/* ── Two Column Visual Breakdown ── */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* 1. Branch Performance Breakdown */}
-          <div className="p-6 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="p-6 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
               <div className="flex items-center gap-2">
                 <BuildingIcon className="w-5 h-5 text-[#c59b27]" />
@@ -439,7 +435,7 @@ export default function PresidentBiDashboardPage() {
           </div>
 
           {/* 2. Category Distribution Breakdown */}
-          <div className="p-6 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="p-6 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
               <div className="flex items-center gap-2">
                 <FileCheckIcon className="w-5 h-5 text-[#c59b27]" />
@@ -489,7 +485,7 @@ export default function PresidentBiDashboardPage() {
         {/* ─────────────────────────────────────────────────────────────
             4. Presidential Escalation Action Table
         ───────────────────────────────────────────────────────────── */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-[#0c1c30] border border-purple-200 dark:border-purple-900/60 shadow-sm">
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#0c1c30] border border-purple-300 dark:border-purple-900/60 shadow-md shadow-purple-950/5 dark:shadow-none">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800 mb-6">
             <div className="flex items-center gap-2.5">
               <ScaleIcon className="w-6 h-6 text-purple-600 dark:text-purple-400" />
@@ -561,7 +557,7 @@ export default function PresidentBiDashboardPage() {
                         </span>
                       </td>
                       <td className="py-3 px-3 print:hidden">
-                        {t.status !== 'تم الحل' && t.status !== 'مرفوضة' ? (
+                        {(adminUser?.role === 'ACADEMY_PRESIDENT' || adminUser?.role === 'AcademyPresident') && t.status !== 'تم الحل' && t.status !== 'مرفوضة' ? (
                           <button
                             type="button"
                             onClick={() => setResolvingTicket(t)}
@@ -570,9 +566,9 @@ export default function PresidentBiDashboardPage() {
                             <ScaleIcon className="w-3.5 h-3.5" />
                             <span>البت السيادي</span>
                           </button>
-                        ) : (
+                        ) : t.status === 'تم الحل' || t.status === 'مرفوضة' ? (
                           <span className="text-slate-400 text-xs">تم البت</span>
-                        )}
+                        ) : null}
                       </td>
                     </tr>
                   ))}
