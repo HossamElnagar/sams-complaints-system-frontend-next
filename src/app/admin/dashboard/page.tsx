@@ -40,16 +40,16 @@ const CATEGORIES = [
   'أكاديمي',
   'إداري',
   'مالي',
-  'شؤون طلاب',
-  'خدمات ومرافق',
+  'خدمات وتجهيزات',
   'أخرى',
 ];
 
 const PRIORITIES = [
   'الكل',
-  'حرج',
-  'عاجل',
-  'عادي',
+  'عاجلة',
+  'عالية',
+  'متوسطة',
+  'منخفضة',
 ];
 
 export default function AdminDashboardPage() {
@@ -67,6 +67,7 @@ export default function AdminDashboardPage() {
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'priority'>('newest');
 
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
@@ -87,6 +88,11 @@ export default function AdminDashboardPage() {
   const [expandedAiTicketId, setExpandedAiTicketId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [drawerTicket, setDrawerTicket] = useState<AdminTicket | null>(null);
+
+  //pagination state
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
 
   // Load session auth asynchronously
   useEffect(() => {
@@ -198,15 +204,41 @@ export default function AdminDashboardPage() {
     }
   };
 
-  // Fetch scoped tickets asynchronously whenever token, status, or refreshTrigger changes
+  const apiSortBy: 'newest' | 'oldest' = sortBy === 'oldest' ? 'oldest' : 'newest';
+
+  // Debounce search query before querying backend
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed === debouncedSearch) return;
+    const timer = setTimeout(() => {
+      setIsLoading(true);
+      setNextCursor(null);
+      setHasMore(false);
+      setSelectedTicketIds([]);
+      setDebouncedSearch(trimmed);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery, debouncedSearch]);
+
+  // Fetch scoped tickets asynchronously whenever token, filters, sorting, or refreshTrigger changes
   useEffect(() => {
     let ignore = false;
     if (!token) return;
 
-    fetchScopedTickets(token, selectedStatus)
+    fetchScopedTickets(token, {
+      status: selectedStatus,
+      category: selectedCategory,
+      priority: selectedPriority,
+      search: debouncedSearch,
+      sortBy: apiSortBy,
+      limit: 10,
+    })
       .then((data) => {
         if (!ignore) {
-          setTickets(data);
+          setTickets(data.items);
+          setNextCursor(data.nextCursor);
+          setHasMore(data.hasMore);
           setError(null);
           setIsLoading(false);
         }
@@ -222,13 +254,52 @@ export default function AdminDashboardPage() {
     return () => {
       ignore = true;
     };
-  }, [token, selectedStatus, refreshTrigger]);
+  }, [token, selectedStatus, selectedCategory, selectedPriority, debouncedSearch, apiSortBy, refreshTrigger]);
+
+  const resetPaginationBeforeFilter = () => {
+    setIsLoading(true);
+    setNextCursor(null);
+    setHasMore(false);
+    setSelectedTicketIds([]);
+  };
 
   const handleManualRefresh = () => {
-    setIsLoading(true);
+    resetPaginationBeforeFilter();
     setRefreshTrigger((prev) => prev + 1);
   };
 
+  const handleLoadMore = async () => {
+    if (!token || !nextCursor || isLoadingMore) return;
+
+    setIsLoadingMore(true);
+    setError(null);
+
+    try {
+      const data = await fetchScopedTickets(token, {
+        status: selectedStatus,
+        category: selectedCategory,
+        priority: selectedPriority,
+        search: debouncedSearch,
+        sortBy: apiSortBy,
+        cursor: nextCursor,
+        limit: 10,
+      });
+
+      setTickets((prevTickets) => {
+        const existingIds = new Set(prevTickets.map((t) => t._id));
+        const newItems = data.items.filter((t) => !existingIds.has(t._id));
+        return [...prevTickets, ...newItems];
+      });
+      setNextCursor(data.nextCursor);
+      setHasMore(data.hasMore);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'فشل تحميل المزيد من الشكاوى';
+      setError(message);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+  
   // Helper for role permissions
   const canDispatch =
     adminUser?.role === 'CentralComplaintsHead' ||
@@ -311,12 +382,16 @@ export default function AdminDashboardPage() {
 
   const getPriorityBadge = (priority: string) => {
     switch (priority) {
+      case 'عاجلة':
       case 'حرج':
-        return <span className="text-xs font-bold text-red-600 bg-red-50 dark:bg-red-950/40 px-2.5 py-0.5 rounded-md border border-red-200">أولوية حرجة</span>;
+        return <span className="text-xs font-bold text-red-600 bg-red-50 dark:bg-red-950/40 px-2.5 py-0.5 rounded-md border border-red-200">أولوية عاجلة</span>;
+      case 'عالية':
       case 'عاجل':
-        return <span className="text-xs font-bold text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 rounded-md border border-amber-200">أولوية عاجلة</span>;
+        return <span className="text-xs font-bold text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 rounded-md border border-amber-200">أولوية عالية</span>;
+      case 'متوسطة':
+        return <span className="text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 px-2.5 py-0.5 rounded-md border border-sky-200">أولوية متوسطة</span>;
       default:
-        return <span className="text-xs font-medium text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-md">أولوية عادية</span>;
+        return <span className="text-xs font-medium text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-md">أولوية منخفضة</span>;
     }
   };
 
@@ -372,7 +447,7 @@ export default function AdminDashboardPage() {
         return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
       }
       if (sortBy === 'priority') {
-        const priorityWeight: Record<string, number> = { حرج: 3, عاجل: 2, عادي: 1 };
+        const priorityWeight: Record<string, number> = { عاجلة: 4, حرج: 4, عالية: 3, عاجل: 3, متوسطة: 2, منخفضة: 1, عادي: 1 };
         const weightA = priorityWeight[a.priority] || 0;
         const weightB = priorityWeight[b.priority] || 0;
         if (weightA !== weightB) {
@@ -554,7 +629,14 @@ export default function AdminDashboardPage() {
               <button
                 key={tab}
                 type="button"
-                onClick={() => setSelectedStatus(tab)}
+                onClick={() => {
+                  if (tab === selectedStatus) return;
+                  setIsLoading(true);
+                  setNextCursor(null);
+                  setHasMore(false);
+                  setSelectedTicketIds([]);
+                  setSelectedStatus(tab);
+                }}
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                   selectedStatus === tab
                     ? 'bg-[#0a2240] text-white dark:bg-[#c59b27] dark:text-[#07182c] shadow-xs'
@@ -574,7 +656,12 @@ export default function AdminDashboardPage() {
                 <span className="font-bold text-sky-900 dark:text-sky-300">التصنيف:</span>
                 <select
                   value={selectedCategory}
-                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  onChange={(e) => {
+                    const nextCategory = e.target.value;
+                    if (nextCategory === selectedCategory) return;
+                    resetPaginationBeforeFilter();
+                    setSelectedCategory(nextCategory);
+                  }}
                   className="py-1.5 px-3 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/90 dark:bg-sky-950/50 text-xs font-semibold text-sky-950 dark:text-sky-100 focus:ring-2 focus:ring-[#1e50a2] focus:outline-none cursor-pointer"
                 >
                   {CATEGORIES.map((cat) => (
@@ -590,7 +677,12 @@ export default function AdminDashboardPage() {
                 <span className="font-bold text-sky-900 dark:text-sky-300">الأولوية:</span>
                 <select
                   value={selectedPriority}
-                  onChange={(e) => setSelectedPriority(e.target.value)}
+                  onChange={(e) => {
+                    const nextPriority = e.target.value;
+                    if (nextPriority === selectedPriority) return;
+                    resetPaginationBeforeFilter();
+                    setSelectedPriority(nextPriority);
+                  }}
                   className="py-1.5 px-3 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/90 dark:bg-sky-950/50 text-xs font-semibold text-sky-950 dark:text-sky-100 focus:ring-2 focus:ring-[#1e50a2] focus:outline-none cursor-pointer"
                 >
                   {PRIORITIES.map((pri) => (
@@ -606,12 +698,20 @@ export default function AdminDashboardPage() {
                 <span className="font-bold text-sky-900 dark:text-sky-300">الترتيب:</span>
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'priority')}
+                  onChange={(e) => {
+                    const nextSort = e.target.value as 'newest' | 'oldest' | 'priority';
+                    if (nextSort === sortBy) return;
+                    const nextApiSort = nextSort === 'oldest' ? 'oldest' : 'newest';
+                    if (nextApiSort !== apiSortBy) {
+                      resetPaginationBeforeFilter();
+                    }
+                    setSortBy(nextSort);
+                  }}
                   className="py-1.5 px-3 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/90 dark:bg-sky-950/50 text-xs font-semibold text-sky-950 dark:text-sky-100 focus:ring-2 focus:ring-[#1e50a2] focus:outline-none cursor-pointer"
                 >
                   <option value="newest">الأحدث أولاً</option>
                   <option value="oldest">الأقدم أولاً (الأطول انتظاراً)</option>
-                  <option value="priority">الأعلى أولوية (حرج ثم عاجل)</option>
+                  <option value="priority">الأعلى أولوية (عاجلة ثم عالية)</option>
                 </select>
               </div>
 
@@ -620,9 +720,17 @@ export default function AdminDashboardPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    const willRefetch =
+                      selectedCategory !== 'الكل' ||
+                      selectedPriority !== 'الكل' ||
+                      debouncedSearch !== '';
+                    if (willRefetch) {
+                      resetPaginationBeforeFilter();
+                    }
                     setSelectedCategory('الكل');
                     setSelectedPriority('الكل');
                     setSearchQuery('');
+                    setDebouncedSearch('');
                   }}
                   className="text-xs text-rose-600 dark:text-rose-400 hover:underline font-bold cursor-pointer"
                 >
@@ -1056,6 +1164,28 @@ export default function AdminDashboardPage() {
             })}
           </div>
         )}
+        {/* Load More Button */}
+                {/* Pagination Footer / Load More */}
+        {!isLoading && tickets.length > 0 && (
+          <div className="mt-6 flex flex-col items-center gap-2">
+            {hasMore ? (
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={isLoadingMore}
+                className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-[#0a2240] hover:bg-[#12335c] dark:bg-[#c59b27] dark:hover:bg-[#dfb136] dark:text-[#07182c] rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isLoadingMore && <RefreshIcon className="w-4 h-4 animate-spin" />}
+                <span>{isLoadingMore ? 'جاري تحميل الشكاوى...' : 'عرض المزيد من الشكاوى'}</span>
+              </button>
+            ) : (
+              <span className="text-xs text-slate-400 dark:text-slate-500 font-medium">
+                تم عرض جميع الشكاوى المحملة ({tickets.length})
+              </span>
+            )}
+          </div>
+        )}
+
       </main>
 
       {/* Floating Bulk Action Bar */}

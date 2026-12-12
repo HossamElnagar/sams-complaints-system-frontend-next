@@ -87,11 +87,47 @@ export interface ResolveResponse {
   ticket: AdminTicket;
 }
 
-export async function fetchScopedTickets(token: string, status?: string): Promise<AdminTicket[]> {
+export interface PaginatedTicketResponse{
+  items: AdminTicket[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  limit: number;
+}
+
+
+export interface FetchScopedTicketParams {
+  status?: string;
+  category?: string;
+  priority?: string;
+  search?: string;
+  sortBy?: 'newest' | 'oldest';
+  cursor?: string | null;
+  limit?: number;
+}
+
+export async function fetchScopedTickets(token: string, params: FetchScopedTicketParams = {}): Promise<PaginatedTicketResponse> {
   const url = new URL(`${API_BASE_URL}/tickets/admin/scoped`);
-  if (status && status !== 'الكل') {
-    url.searchParams.append('status', status);
+  if (params.status && params.status !== 'الكل') {
+    url.searchParams.append('status', params.status);
   }
+  if (params.category && params.category !== 'الكل') {
+    url.searchParams.append('category', params.category);
+  }
+  if (params.priority && params.priority !== 'الكل') {
+    url.searchParams.append('priority', params.priority);
+  }
+  if (params.search && params.search.trim()) {
+    url.searchParams.append('search', params.search.trim());
+  }
+  if (params.sortBy) {
+    url.searchParams.append('sortBy', params.sortBy);
+  }
+  if (params.cursor) {
+    url.searchParams.append('cursor', params.cursor);
+  }
+
+  url.searchParams.append('limit', String(Math.min(params.limit ?? 10, 10)));
+  
 
   const res = await fetch(url.toString(), {
     headers: {
