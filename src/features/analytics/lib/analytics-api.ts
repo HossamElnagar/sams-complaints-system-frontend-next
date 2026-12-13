@@ -78,8 +78,19 @@ export async function fetchCategoryBreakdown(token: string): Promise<CategoryAna
   return data;
 }
 
-export async function fetchPresidentEscalations(token: string, limit = 15): Promise<AdminTicket[]> {
-  const res = await fetch(`${API_BASE_URL}/analytics/escalations?limit=${limit}`, {
+export async function fetchPresidentEscalations(token: string, limit = 10, cursor?: string | null): Promise<{
+  items: AdminTicket[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  limit: number;
+}> {
+  const params = new URLSearchParams();
+  params.set('limit', String(Math.min(limit, 10)));
+  if (cursor) {
+    params.set('cursor', cursor);
+  }
+
+  const res = await fetch(`${API_BASE_URL}/analytics/escalations?${params.toString()}`, {
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',

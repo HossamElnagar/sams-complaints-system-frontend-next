@@ -44,6 +44,9 @@ export default function PresidentBiDashboardPage() {
   const [branches, setBranches] = useState<BranchAnalytics[]>([]);
   const [categories, setCategories] = useState<CategoryAnalytics[]>([]);
   const [escalatedTickets, setEscalatedTickets] = useState<AdminTicket[]>([]);
+  const [escalationsCursor, setEscalationsCursor] = useState<string | null>(null);
+  const [hasMoreEscalations, setHasMoreEscalations] = useState<boolean>(false);
+  const [isLoadingMoreEscalations, setIsLoadingMoreEscalations] = useState<boolean>(false);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -104,14 +107,16 @@ export default function PresidentBiDashboardPage() {
       fetchExecutiveSummary(token),
       fetchBranchBreakdown(token),
       fetchCategoryBreakdown(token),
-      fetchPresidentEscalations(token, 20),
+      fetchPresidentEscalations(token, 10, null),
     ])
       .then(([summaryData, branchData, categoryData, escalationsData]) => {
         if (!ignore) {
           setSummary(summaryData);
           setBranches(branchData);
           setCategories(categoryData);
-          setEscalatedTickets(escalationsData as AdminTicket[]);
+          setEscalatedTickets(escalationsData.items);
+          setEscalationsCursor(escalationsData.nextCursor);
+          setHasMoreEscalations(escalationsData.hasMore);
           setError(null);
         }
       })
@@ -134,7 +139,29 @@ export default function PresidentBiDashboardPage() {
 
   const handleManualRefresh = () => {
     setIsLoading(true);
+    setEscalationsCursor(null)
+    setHasMoreEscalations(false)
     setRefreshTrigger((prev) => prev + 1);
+  };
+
+  const handleLoadMoreEscalations = async () => {
+    if (!token || !escalationsCursor || isLoadingMoreEscalations) return;
+    setIsLoadingMoreEscalations(true);
+    try {
+      const data = await fetchPresidentEscalations(token, 10, escalationsCursor);
+      setEscalatedTickets((prev) => {
+        const seen = new Set(prev.map((t) => t._id));
+        const fresh = data.items.filter((t) => !seen.has(t._id));
+        return [...prev, ...fresh];
+      });
+      setEscalationsCursor(data.nextCursor);
+      setHasMoreEscalations(data.hasMore);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'فشل تحميل المزيد من الحالات المصعدة';
+      setError(message);
+    } finally {
+      setIsLoadingMoreEscalations(false);
+    }
   };
 
   const handleCsvDownload = async () => {
@@ -352,7 +379,7 @@ export default function PresidentBiDashboardPage() {
               <ScaleIcon className="w-4 h-4 text-purple-600 dark:text-white" />
             </div>
             <div className="text-3xl font-black text-purple-600 dark:text-white">
-              {summary?.escalatedCount ?? '...'}
+              {summary?.escalatedCount ?? escalatedTickets.length}
             </div>
             <p className="text-[11px] text-purple-700 dark:text-purple-300 mt-2 font-medium">
               تتطلب توجيهاً أو بتاً سيادياً مباشراً
@@ -574,6 +601,18 @@ export default function PresidentBiDashboardPage() {
                   ))}
                 </tbody>
               </table>
+              {hasMoreEscalations && (
+                <div className="mt-5 flex justify-center print:hidden">
+                  <button
+                    type="button"
+                    onClick={handleLoadMoreEscalations}
+                    disabled={isLoadingMoreEscalations}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-purple-800 dark:text-purple-200 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800 rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    {isLoadingMoreEscalations ? 'جاري التحميل...' : 'عرض المزيد من الحالات المصعدة'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
