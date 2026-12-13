@@ -107,7 +107,7 @@ export default function PresidentBiDashboardPage() {
       fetchExecutiveSummary(token),
       fetchBranchBreakdown(token),
       fetchCategoryBreakdown(token),
-      fetchPresidentEscalations(token, 10, null),
+      fetchPresidentEscalations(token, 20, null),
     ])
       .then(([summaryData, branchData, categoryData, escalationsData]) => {
         if (!ignore) {
@@ -148,7 +148,7 @@ export default function PresidentBiDashboardPage() {
     if (!token || !escalationsCursor || isLoadingMoreEscalations) return;
     setIsLoadingMoreEscalations(true);
     try {
-      const data = await fetchPresidentEscalations(token, 10, escalationsCursor);
+      const data = await fetchPresidentEscalations(token, 20, escalationsCursor);
       setEscalatedTickets((prev) => {
         const seen = new Set(prev.map((t) => t._id));
         const fresh = data.items.filter((t) => !seen.has(t._id));

@@ -78,14 +78,14 @@ export async function fetchCategoryBreakdown(token: string): Promise<CategoryAna
   return data;
 }
 
-export async function fetchPresidentEscalations(token: string, limit = 10, cursor?: string | null): Promise<{
+export async function fetchPresidentEscalations(token: string, limit = 20, cursor?: string | null): Promise<{
   items: AdminTicket[];
   nextCursor: string | null;
   hasMore: boolean;
   limit: number;
 }> {
   const params = new URLSearchParams();
-  params.set('limit', String(Math.min(limit, 10)));
+  params.set('limit', String(Math.min(limit, 20)));
   if (cursor) {
     params.set('cursor', cursor);
   }

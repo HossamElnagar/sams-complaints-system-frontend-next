@@ -126,7 +126,7 @@ export async function fetchScopedTickets(token: string, params: FetchScopedTicke
     url.searchParams.append('cursor', params.cursor);
   }
 
-  url.searchParams.append('limit', String(Math.min(params.limit ?? 10, 10)));
+  url.searchParams.append('limit', String(Math.min(params.limit ?? 20, 20)));
   
 
   const res = await fetch(url.toString(), {

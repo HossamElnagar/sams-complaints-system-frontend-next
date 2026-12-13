@@ -232,7 +232,7 @@ export default function AdminDashboardPage() {
       priority: selectedPriority,
       search: debouncedSearch,
       sortBy: apiSortBy,
-      limit: 10,
+      limit: 20,
     })
       .then((data) => {
         if (!ignore) {
@@ -282,7 +282,7 @@ export default function AdminDashboardPage() {
         search: debouncedSearch,
         sortBy: apiSortBy,
         cursor: nextCursor,
-        limit: 10,
+        limit: 20,
       });
 
       setTickets((prevTickets) => {
