@@ -22,20 +22,12 @@ const CATEGORY_OPTIONS = [
   'أخرى',
 ];
 
-const PRIORITY_OPTIONS = [
-  'منخفضة',
-  'متوسطة',
-  'عالية',
-  'عاجلة',
-];
-
 export function TicketForm() {
   const [studentName, setStudentName] = useState('');
   const [studentEmail, setStudentEmail] = useState('');
   const [studentPhone, setStudentPhone] = useState('');
   const [branch, setBranch] = useState(BRANCH_OPTIONS[0]);
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0]);
-  const [priority, setPriority] = useState(PRIORITY_OPTIONS[1]);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
 
@@ -55,7 +47,6 @@ export function TicketForm() {
         studentPhone,
         branch,
         category,
-        priority,
         subject,
         description,
       });
@@ -75,7 +66,6 @@ export function TicketForm() {
     setStudentPhone('');
     setBranch(BRANCH_OPTIONS[0]);
     setCategory(CATEGORY_OPTIONS[0]);
-    setPriority(PRIORITY_OPTIONS[1]);
     setSubject('');
     setDescription('');
     setCreatedResult(null);
@@ -164,7 +154,7 @@ export function TicketForm() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Branch */}
           <div>
             <label htmlFor="student-branch" className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
@@ -202,26 +192,11 @@ export function TicketForm() {
               ))}
             </select>
           </div>
-
-          {/* Priority */}
-          <div>
-            <label htmlFor="ticket-priority" className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              درجة الأولوية
-            </label>
-            <select
-              id="ticket-priority"
-              value={priority}
-              onChange={(e) => setPriority(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#c59b27]"
-            >
-              {PRIORITY_OPTIONS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
+
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          ملاحظة: يتم تحديد درجة الأولوية الرسمية للشكوى من قِبل إدارة الشكاوى المركزية أثناء الفرز والمراجعة لضمان سرعة الاستجابة للحالات الحرجة.
+        </p>
 
         {/* Subject */}
         <div>
