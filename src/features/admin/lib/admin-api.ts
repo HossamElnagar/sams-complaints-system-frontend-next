@@ -37,6 +37,13 @@ export interface ResolvePayload {
   justification: string;
 }
 
+export interface ResolvedByAdmin {
+  _id?: string;
+  fullName?: string;
+  email?: string;
+  role?: string;
+}
+
 export interface AdminTicket {
   _id: string;
   ticketNumber: string;
@@ -63,7 +70,8 @@ export interface AdminTicket {
   escalationReason?: string;
   resolution?: {
     justification: string;
-    resolvedByRole: string;
+    resolvedBy?: ResolvedByAdmin | string | null;
+    resolvedByRole?: string;
     resolvedAt: string;
   } | null;
   aiAnalysis?: {

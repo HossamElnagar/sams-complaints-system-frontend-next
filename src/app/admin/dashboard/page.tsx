@@ -335,6 +335,21 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const getResolverDisplay = (resolution?: AdminTicket['resolution']): string => {
+    if (!resolution) return 'المسؤول';
+    if (resolution.resolvedBy && typeof resolution.resolvedBy === 'object') {
+      const name = resolution.resolvedBy.fullName?.trim();
+      const roleText = resolution.resolvedBy.role ? getRoleLabel(resolution.resolvedBy.role) : '';
+      if (name && roleText) return `${name} — ${roleText}`;
+      if (name) return name;
+      if (roleText) return roleText;
+    }
+    if (resolution.resolvedByRole) {
+      return getRoleLabel(resolution.resolvedByRole);
+    }
+    return 'المسؤول';
+  };
+
   const getStatusBadge = (status: string, isEscalated?: boolean) => {
     if (isEscalated) {
       return (
@@ -916,6 +931,11 @@ export default function AdminDashboardPage() {
                           <div className="flex flex-col gap-1 items-start">
                             {getStatusBadge(ticket.status, ticket.isEscalatedToPresident)}
                             {getPriorityBadge(ticket.priority)}
+                            {(ticket.status === 'تم الحل' || ticket.status === 'مرفوضة') && ticket.resolution && (
+                              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                تأكيد: {getResolverDisplay(ticket.resolution)}
+                              </span>
+                            )}
                           </div>
                         </td>
 
@@ -1062,7 +1082,7 @@ export default function AdminDashboardPage() {
                       {ticket.resolution && (
                         <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs space-y-1">
                           <span className="font-bold text-emerald-800 dark:text-emerald-300 block">
-                            حيثيات البت الإداري ({ticket.resolution.resolvedByRole || 'المسؤول'}):
+                            حيثيات البت الإداري — تأكيد ({getResolverDisplay(ticket.resolution)}):
                           </span>
                           <p className="text-emerald-900 dark:text-emerald-200 leading-relaxed">
                             {ticket.resolution.justification}
@@ -1336,7 +1356,7 @@ export default function AdminDashboardPage() {
               {drawerTicket.resolution && (
                 <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs space-y-1.5">
                   <span className="font-bold text-emerald-800 dark:text-emerald-300 block">
-                    حيثيات البت الإداري ({drawerTicket.resolution.resolvedByRole || 'المسؤول'}):
+                    حيثيات البت الإداري — تأكيد ({getResolverDisplay(drawerTicket.resolution)}):
                   </span>
                   <p className="text-emerald-900 dark:text-emerald-200 leading-relaxed">
                     {drawerTicket.resolution.justification}
