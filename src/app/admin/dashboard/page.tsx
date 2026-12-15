@@ -2,12 +2,14 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
   AdminUser,
   AdminTicket,
   BranchItem,
   DepartmentItem,
+  TicketPriority,
   fetchBranches,
   fetchDepartments,
   fetchScopedTickets,
@@ -30,8 +32,11 @@ const STATUS_TABS = [
   'الكل',
   'قيد الانتظار',
   'قيد المعالجة',
+  'مُعاد فتحها',
   'تم الحل',
+  'مغلقة نهائياً',
   'مرفوضة',
+  'تصعيد مركزي',
   'مصعدة للرئيس',
 ];
 
@@ -78,6 +83,7 @@ export default function AdminDashboardPage() {
   const [bulkBranchId, setBulkBranchId] = useState<string>('');
   const [bulkDepartments, setBulkDepartments] = useState<DepartmentItem[]>([]);
   const [bulkDeptId, setBulkDeptId] = useState<string>('');
+  const [bulkPriority, setBulkPriority] = useState<TicketPriority | ''>('');
   const [bulkDispatchNote, setBulkDispatchNote] = useState<string>('');
   const [isBulkSubmitting, setIsBulkSubmitting] = useState<boolean>(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -187,6 +193,7 @@ export default function AdminDashboardPage() {
           dispatchTicket(token, id, {
             assignedBranchId: bulkBranchId,
             assignedDepartmentId: bulkDeptId || undefined,
+            priority: bulkPriority || undefined,
             dispatchNote: bulkDispatchNote || 'توجيه مركزي جماعي',
           })
         )
@@ -194,6 +201,7 @@ export default function AdminDashboardPage() {
 
       setSelectedTicketIds([]);
       setIsBulkDispatchOpen(false);
+      setBulkPriority('');
       setBulkDispatchNote('');
       handleManualRefresh();
     } catch (err: unknown) {
@@ -300,6 +308,18 @@ export default function AdminDashboardPage() {
     }
   };
   
+  // Close ticket details modal on Escape key
+  useEffect(() => {
+    if (!drawerTicket) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDrawerTicket(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [drawerTicket]);
+
   // Helper for role permissions
   const canDispatch =
     adminUser?.role === 'CentralComplaintsHead' ||
@@ -312,6 +332,29 @@ export default function AdminDashboardPage() {
     adminUser?.role === 'BRANCH_DEAN' ||
     adminUser?.role === 'AcademyPresident' ||
     adminUser?.role === 'ACADEMY_PRESIDENT';
+
+  const getTicketBranch = (t: AdminTicket) => t.assignedBranch || t.routing?.assignedBranchId || null;
+  const getTicketDepartment = (t: AdminTicket) => t.assignedDepartment || t.routing?.assignedDepartmentId || null;
+  const isTicketEscalatedToPresident = (t: AdminTicket) =>
+    Boolean(t.isEscalatedToPresident ?? t.routing?.isEscalatedToPresident);
+  const isTicketEscalatedToCentralHead = (t: AdminTicket) =>
+    Boolean(t.routing?.isEscalatedToCentralHead);
+
+  const canDispatchTicket = (t: AdminTicket): boolean => {
+    if (!canDispatch) return false;
+    if (t.status === 'قيد الانتظار' || t.status === 'مفتوحة') return true;
+    return t.status === 'مُعاد فتحها' && isTicketEscalatedToCentralHead(t);
+  };
+
+  const canResolveTicket = (t: AdminTicket): boolean => {
+    if (t.status === 'تم الحل' || t.status === 'مغلقة نهائياً' || t.status === 'مرفوضة') {
+      return false;
+    }
+    if (isTicketEscalatedToCentralHead(t)) {
+      return canDispatch;
+    }
+    return canResolve;
+  };
 
   const getRoleLabel = (role?: string) => {
     switch (role) {
@@ -326,7 +369,7 @@ export default function AdminDashboardPage() {
         return 'مدير إدارة الشكاوى المركزية';
       case 'BRANCH_DEAN':
       case 'BranchComplaintsStaff':
-        return 'مسؤول شكاوى الفرع';
+        return 'عميد الفرع';
       case 'DEPARTMENT_STAFF':
       case 'DepartmentStaff':
         return 'كادر الإدارة / القسم المختص';
@@ -335,14 +378,21 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const getResolverDisplay = (resolution?: AdminTicket['resolution']): string => {
-    if (!resolution) return 'المسؤول';
-    if (resolution.resolvedBy && typeof resolution.resolvedBy === 'object') {
-      const name = resolution.resolvedBy.fullName?.trim();
-      const roleText = resolution.resolvedBy.role ? getRoleLabel(resolution.resolvedBy.role) : '';
+  const getAdminPersonDisplay = (person?: AdminTicket['resolution'] extends infer R ? (R extends { resolvedBy?: infer B } ? B : never) : never): string => {
+    if (person && typeof person === 'object') {
+      const name = person.fullName?.trim();
+      const roleText = person.role ? getRoleLabel(person.role) : '';
       if (name && roleText) return `${name} — ${roleText}`;
       if (name) return name;
       if (roleText) return roleText;
+    }
+    return 'المسؤول';
+  };
+
+  const getResolverDisplay = (resolution?: AdminTicket['resolution']): string => {
+    if (!resolution) return 'المسؤول';
+    if (resolution.resolvedBy && typeof resolution.resolvedBy === 'object') {
+      return getAdminPersonDisplay(resolution.resolvedBy);
     }
     if (resolution.resolvedByRole) {
       return getRoleLabel(resolution.resolvedByRole);
@@ -350,12 +400,41 @@ export default function AdminDashboardPage() {
     return 'المسؤول';
   };
 
-  const getStatusBadge = (status: string, isEscalated?: boolean) => {
+  const getLatestReopenEntry = (t: AdminTicket) =>
+    t.reopenHistory && t.reopenHistory.length > 0
+      ? t.reopenHistory[t.reopenHistory.length - 1]
+      : null;
+
+  const getStatusBadge = (
+    status: string,
+    isEscalated?: boolean,
+    isEscalatedToCentral?: boolean,
+    reopenCount?: number,
+  ) => {
     if (isEscalated) {
       return (
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
           <ScaleIcon className="w-3.5 h-3.5 text-purple-700 dark:text-purple-300" />
           <span>مصعدة لرئاسة الأكاديمية</span>
+        </span>
+      );
+    }
+
+    if (status === 'مُعاد فتحها') {
+      return (
+        <span
+          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border ${
+            isEscalatedToCentral
+              ? 'bg-rose-100 text-rose-900 dark:bg-rose-950/70 dark:text-rose-200 border-rose-400 dark:border-rose-700'
+              : 'bg-orange-100 text-orange-900 dark:bg-orange-950/70 dark:text-orange-200 border-orange-400 dark:border-orange-700'
+          }`}
+        >
+          <span>⚠️</span>
+          <span>
+            {isEscalatedToCentral
+              ? `مُعاد فتحها (#${reopenCount || 2}) — تصعيد مركزي`
+              : `مُعاد فتحها (#${reopenCount || 1}) — تنبيه لعميد الفرع`}
+          </span>
         </span>
       );
     }
@@ -377,7 +456,13 @@ export default function AdminDashboardPage() {
       case 'تم الحل':
         return (
           <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-            تم الحل والمعالجة
+            تم الحل (بانتظار تأكيد الطالب)
+          </span>
+        );
+      case 'مغلقة نهائياً':
+        return (
+          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-teal-100 text-teal-900 dark:bg-teal-950/70 dark:text-teal-200 border border-teal-400 dark:border-teal-700">
+            ✓ مغلقة نهائياً
           </span>
         );
       case 'مرفوضة':
@@ -548,15 +633,15 @@ export default function AdminDashboardPage() {
       {/* Main Content Area */}
       <main className="container mx-auto max-w-[1600px] px-2 sm:px-4 mt-8">
         {/* Metric summary counters */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-8">
           <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
             <span className="text-xs text-slate-500 dark:text-slate-300 block font-medium">إجمالي الشكاوى بالنطاق</span>
             <span className="text-2xl font-black text-[#0a2240] dark:text-white">{tickets.length}</span>
           </div>
           <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
-            <span className="text-xs text-blue-600 dark:text-blue-300 block font-medium">مفتوحة (بانتظار التوجيه)</span>
+            <span className="text-xs text-blue-600 dark:text-blue-300 block font-medium">بانتظار التوجيه</span>
             <span className="text-2xl font-black text-[#1e50a2] dark:text-white">
-              {tickets.filter((t) => t.status === 'قيد الانتظار' || t.status === 'مفتوحة' || (!t.assignedBranch && t.status !== 'تم الحل' && t.status !== 'مرفوضة')).length}
+              {tickets.filter((t) => t.status === 'قيد الانتظار' || t.status === 'مفتوحة').length}
             </span>
           </div>
           <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
@@ -565,10 +650,16 @@ export default function AdminDashboardPage() {
               {tickets.filter((t) => t.status === 'قيد المعالجة').length}
             </span>
           </div>
+          <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-orange-300 dark:border-orange-900/60 shadow-md shadow-orange-900/5 dark:shadow-none">
+            <span className="text-xs text-orange-700 dark:text-orange-300 block font-bold">مُعاد فتحها (تحذير)</span>
+            <span className="text-2xl font-black text-orange-600 dark:text-orange-300">
+              {tickets.filter((t) => t.status === 'مُعاد فتحها').length}
+            </span>
+          </div>
           <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
-            <span className="text-xs text-emerald-600 dark:text-emerald-300 block font-medium">تم الحل والمعالجة</span>
+            <span className="text-xs text-emerald-600 dark:text-emerald-300 block font-medium">تم الحل / مغلقة نهائياً</span>
             <span className="text-2xl font-black text-emerald-600 dark:text-white">
-              {tickets.filter((t) => t.status === 'تم الحل').length}
+              {tickets.filter((t) => t.status === 'تم الحل' || t.status === 'مغلقة نهائياً').length}
             </span>
           </div>
         </div>
@@ -827,13 +918,22 @@ export default function AdminDashboardPage() {
                   {filteredTickets.map((ticket) => {
                     const isSelected = drawerTicket?._id === ticket._id;
                     const isChecked = selectedTicketIds.includes(ticket._id);
+                    const ticketBranch = getTicketBranch(ticket);
+                    const ticketDept = getTicketDepartment(ticket);
+                    const ticketEscPresident = isTicketEscalatedToPresident(ticket);
+                    const ticketEscCentral = isTicketEscalatedToCentralHead(ticket);
+                    const latestReopen = getLatestReopenEntry(ticket);
+                    const isReopened = ticket.status === 'مُعاد فتحها';
+
                     return (
                       <tr
                         key={ticket._id}
                         onClick={() => setDrawerTicket(ticket)}
                         className={`transition-colors cursor-pointer group hover:bg-amber-50/40 dark:hover:bg-slate-800/50 ${
                           isSelected ? 'bg-amber-50/60 dark:bg-slate-800/70 ring-1 ring-[#c59b27]/40' : ''
-                        } ${isChecked ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''}`}
+                        } ${isChecked ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''} ${
+                          isReopened ? 'bg-orange-50/40 dark:bg-orange-950/20' : ''
+                        }`}
                       >
                         {/* Bulk selection checkbox */}
                         {canDispatch && (
@@ -902,16 +1002,16 @@ export default function AdminDashboardPage() {
 
                         {/* Assigned Destination */}
                         <td className="py-3.5 px-3 whitespace-nowrap">
-                          {ticket.assignedBranch ? (
+                          {ticketBranch ? (
                             <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                              <div>{ticket.assignedBranch.name}</div>
-                              {ticket.assignedDepartment && (
+                              <div>{ticketBranch.name}</div>
+                              {ticketDept && (
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                  {ticket.assignedDepartment.name}
+                                  {ticketDept.name}
                                 </div>
                               )}
                             </div>
-                          ) : ticket.status === 'تم الحل' ? (
+                          ) : ticket.status === 'تم الحل' || ticket.status === 'مغلقة نهائياً' ? (
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/50">
                               معالجة مركزية مكتملة
                             </span>
@@ -929,20 +1029,43 @@ export default function AdminDashboardPage() {
                         {/* Status & Priority */}
                         <td className="py-3.5 px-3 whitespace-nowrap">
                           <div className="flex flex-col gap-1 items-start">
-                            {getStatusBadge(ticket.status, ticket.isEscalatedToPresident)}
+                            {getStatusBadge(
+                              ticket.status,
+                              ticketEscPresident,
+                              ticketEscCentral,
+                              ticket.reopenCount,
+                            )}
                             {getPriorityBadge(ticket.priority)}
-                            {(ticket.status === 'تم الحل' || ticket.status === 'مرفوضة') && ticket.resolution && (
-                              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                                تأكيد: {getResolverDisplay(ticket.resolution)}
+                            {isReopened && latestReopen && (
+                              <span className="text-[11px] font-bold text-orange-800 dark:text-orange-300 bg-orange-100/80 dark:bg-orange-950/60 px-2 py-0.5 rounded border border-orange-300 dark:border-orange-800">
+                                الإغلاق السابق:{' '}
+                                {getAdminPersonDisplay(
+                                  latestReopen.previousResolvedBy || ticket.resolution?.resolvedBy,
+                                )}
                               </span>
                             )}
+                            {(ticket.status === 'تم الحل' ||
+                              ticket.status === 'مغلقة نهائياً' ||
+                              ticket.status === 'مرفوضة') &&
+                              ticket.resolution?.justification && (
+                                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                  تأكيد: {getResolverDisplay(ticket.resolution)}
+                                </span>
+                              )}
+                            {ticket.status === 'مغلقة نهائياً' &&
+                              typeof ticket.resolution?.studentRating === 'number' && (
+                                <span className="text-[11px] font-bold text-[#a47f1c] dark:text-[#dfb136]">
+                                  تقييم الطالب: {'★'.repeat(ticket.resolution.studentRating)} (
+                                  {ticket.resolution.studentRating}/5)
+                                </span>
+                              )}
                           </div>
                         </td>
 
                         {/* Quick Actions */}
                         <td className="py-3.5 px-4 whitespace-nowrap text-center">
                           <div className="inline-flex items-center gap-1.5">
-                            {canDispatch && (ticket.status === 'قيد الانتظار' || ticket.status === 'مفتوحة') && (
+                            {canDispatchTicket(ticket) && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -953,11 +1076,11 @@ export default function AdminDashboardPage() {
                                 title="توجيه أو تصعيد الشكوى فوراً"
                               >
                                 <CompassIcon className="w-3 h-3 text-[#dfb136]" />
-                                <span>توجيه</span>
+                                <span>{isReopened ? 'إعادة توجيه' : 'توجيه'}</span>
                               </button>
                             )}
 
-                            {canResolve && ticket.status !== 'تم الحل' && ticket.status !== 'مرفوضة' && (
+                            {canResolveTicket(ticket) && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -997,14 +1120,25 @@ export default function AdminDashboardPage() {
           <div className="space-y-4">
             {filteredTickets.map((ticket) => {
               const isAiExpanded = expandedAiTicketId === ticket._id;
+              const cardBranch = getTicketBranch(ticket);
+              const cardDept = getTicketDepartment(ticket);
+              const cardEscPresident = isTicketEscalatedToPresident(ticket);
+              const cardEscCentral = isTicketEscalatedToCentralHead(ticket);
+              const cardLatestReopen = getLatestReopenEntry(ticket);
+              const cardEscReason = ticket.escalationReason || ticket.routing?.escalationReason;
+
               return (
                 <div
                   key={ticket._id}
-                  className="p-5 md:p-6 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none hover:border-[#c59b27]/60 transition-all"
+                  className={`p-5 md:p-6 rounded-2xl bg-white dark:bg-[#0c1c30] border shadow-md shadow-slate-900/5 dark:shadow-none hover:border-[#c59b27]/60 transition-all ${
+                    ticket.status === 'مُعاد فتحها'
+                      ? 'border-orange-400 dark:border-orange-700'
+                      : 'border-slate-300 dark:border-slate-800'
+                  }`}
                 >
                   {/* Top metadata */}
                   <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       {canDispatch && (
                         <input
                           type="checkbox"
@@ -1022,7 +1156,12 @@ export default function AdminDashboardPage() {
                       <span className="font-mono font-bold text-sm text-[#0a2240] dark:text-[#c59b27]">
                         #{ticket.ticketNumber || ticket._id.slice(-6)}
                       </span>
-                      {getStatusBadge(ticket.status, ticket.isEscalatedToPresident)}
+                      {getStatusBadge(
+                        ticket.status,
+                        cardEscPresident,
+                        cardEscCentral,
+                        ticket.reopenCount,
+                      )}
                       {getPriorityBadge(ticket.priority)}
                     </div>
 
@@ -1030,6 +1169,34 @@ export default function AdminDashboardPage() {
                       تاريخ التقديم: {new Date(ticket.createdAt).toLocaleString('ar-EG')}
                     </div>
                   </div>
+
+                  {/* Reopen Warning Banner for Branch Dean / Central Complaints Head */}
+                  {ticket.status === 'مُعاد فتحها' && cardLatestReopen && (
+                    <div
+                      className={`mt-3.5 p-3.5 rounded-xl border text-xs space-y-1.5 ${
+                        cardEscCentral
+                          ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+                          : 'bg-orange-50 dark:bg-orange-950/40 border-orange-300 dark:border-orange-800 text-orange-900 dark:text-orange-200'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                        <span>
+                          {cardEscCentral
+                            ? `🚨 تصعيد تلقائي للإدارة المركزية — إعادة الفتح #${cardLatestReopen.reopenNumber} (الحد الأقصى)`
+                            : `⚠️ تحذير لعميد الفرع — أُعيد فتح الشكوى (المرة #${cardLatestReopen.reopenNumber})`}
+                        </span>
+                        <span className="bg-white/80 dark:bg-slate-900/70 px-2.5 py-0.5 rounded-lg border border-current/20">
+                          الموظف الذي أغلقها سابقاً:{' '}
+                          {getAdminPersonDisplay(
+                            cardLatestReopen.previousResolvedBy || ticket.resolution?.resolvedBy,
+                          )}
+                        </span>
+                      </div>
+                      <p className="leading-relaxed">
+                        <span className="font-bold">سبب اعتراض الطالب:</span> {cardLatestReopen.reason}
+                      </p>
+                    </div>
+                  )}
 
                   {/* Prominent AI Recommendation Banner if available */}
                   {ticket.aiAnalysis?.recommendedBranch && (
@@ -1071,7 +1238,7 @@ export default function AdminDashboardPage() {
                           التصنيف: {ticket.category}
                         </span>
                         <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                          {ticket.title}
+                          {ticket.subject || ticket.title || 'بدون عنوان'}
                         </h3>
                       </div>
                       <p className="text-sm text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200/60 dark:border-slate-800 whitespace-pre-wrap leading-relaxed">
@@ -1079,7 +1246,7 @@ export default function AdminDashboardPage() {
                       </p>
 
                       {/* Resolution notes if resolved */}
-                      {ticket.resolution && (
+                      {ticket.resolution?.justification && (
                         <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs space-y-1">
                           <span className="font-bold text-emerald-800 dark:text-emerald-300 block">
                             حيثيات البت الإداري — تأكيد ({getResolverDisplay(ticket.resolution)}):
@@ -1087,19 +1254,30 @@ export default function AdminDashboardPage() {
                           <p className="text-emerald-900 dark:text-emerald-200 leading-relaxed">
                             {ticket.resolution.justification}
                           </p>
-                          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 block pt-1">
-                            تاريخ القرار: {new Date(ticket.resolution.resolvedAt).toLocaleString('ar-EG')}
-                          </span>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                            {ticket.resolution.resolvedAt && (
+                              <span>
+                                تاريخ القرار:{' '}
+                                {new Date(ticket.resolution.resolvedAt).toLocaleString('ar-EG')}
+                              </span>
+                            )}
+                            {typeof ticket.resolution.studentRating === 'number' && (
+                              <span className="font-bold text-[#a47f1c] dark:text-[#dfb136]">
+                                تقييم الطالب: {'★'.repeat(ticket.resolution.studentRating)} (
+                                {ticket.resolution.studentRating}/5)
+                              </span>
+                            )}
+                          </div>
                         </div>
                       )}
 
                       {/* Escalation notice if escalated */}
-                      {ticket.isEscalatedToPresident && ticket.escalationReason && (
+                      {cardEscPresident && cardEscReason && (
                         <div className="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900 text-xs">
                           <span className="font-bold text-purple-800 dark:text-purple-300 block mb-1">
                             موجب التصعيد لمكتب رئيس الأكاديمية:
                           </span>
-                          <p className="text-purple-900 dark:text-purple-200">{ticket.escalationReason}</p>
+                          <p className="text-purple-900 dark:text-purple-200">{cardEscReason}</p>
                         </div>
                       )}
                     </div>
@@ -1124,12 +1302,12 @@ export default function AdminDashboardPage() {
 
                       <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
                         <span className="text-slate-400 block mb-0.5">جهة الاختصاص المعتمدة:</span>
-                        {ticket.assignedBranch ? (
+                        {cardBranch ? (
                           <div className="font-bold text-[#0a2240] dark:text-[#c59b27]">
-                            {ticket.assignedBranch.name || 'الفرع المحدد'}
-                            {ticket.assignedDepartment && ` - ${ticket.assignedDepartment.name}`}
+                            {cardBranch.name || 'الفرع المحدد'}
+                            {cardDept && ` - ${cardDept.name}`}
                           </div>
-                        ) : ticket.status === 'تم الحل' ? (
+                        ) : ticket.status === 'تم الحل' || ticket.status === 'مغلقة نهائياً' ? (
                           <span className="text-emerald-700 dark:text-emerald-400 font-semibold">معالجة مركزية مكتملة</span>
                         ) : ticket.status === 'مرفوضة' ? (
                           <span className="text-rose-700 dark:text-rose-400 font-semibold">قرار إداري مركزي</span>
@@ -1155,7 +1333,7 @@ export default function AdminDashboardPage() {
 
                       {/* Action buttons */}
                       <div className="flex items-center gap-2">
-                        {canDispatch && (ticket.status === 'قيد الانتظار' || ticket.status === 'مفتوحة') && (
+                        {canDispatchTicket(ticket) && (
                           <button
                             type="button"
                             onClick={() => setDispatchTicketTarget(ticket)}
@@ -1166,7 +1344,7 @@ export default function AdminDashboardPage() {
                           </button>
                         )}
 
-                        {canResolve && ticket.status !== 'تم الحل' && ticket.status !== 'مرفوضة' && (
+                        {canResolveTicket(ticket) && (
                           <button
                             type="button"
                             onClick={() => setResolveTicketTarget(ticket)}
@@ -1243,190 +1421,343 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Slide-over Drawer for Ticket Quick Inspection */}
-      {drawerTicket && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs transition-opacity animate-in fade-in duration-150">
-          <div
-            className="w-full max-w-2xl md:max-w-3xl bg-white dark:bg-[#0c1c30] h-full shadow-2xl flex flex-col border-r border-slate-200 dark:border-slate-800 overflow-hidden animate-in slide-in-from-right duration-200"
-            role="dialog"
-            aria-modal="true"
-          >
-            {/* Drawer Header */}
-            <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900/60">
-              <div className="flex items-center gap-3">
-                <span className="font-mono font-black text-lg text-[#0a2240] dark:text-[#c59b27]">
-                  #{drawerTicket.ticketNumber || drawerTicket._id.slice(-6)}
-                </span>
-                {getStatusBadge(drawerTicket.status, drawerTicket.isEscalatedToPresident)}
-                {getPriorityBadge(drawerTicket.priority)}
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrawerTicket(null)}
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                title="إغلاق اللوحة الجانبية"
-              >
-                <CloseIcon className="w-5 h-5" />
-              </button>
-            </div>
+      {/* Centered Landscape Modal for Ticket Quick Inspection */}
+      {drawerTicket && (() => {
+        const modalBranch = drawerTicket.assignedBranch || drawerTicket.routing?.assignedBranchId || null;
+        const modalDepartment = drawerTicket.assignedDepartment || drawerTicket.routing?.assignedDepartmentId || null;
+        const modalIsEscalated = Boolean(
+          drawerTicket.isEscalatedToPresident ?? drawerTicket.routing?.isEscalatedToPresident,
+        );
+        const modalEscalationReason =
+          drawerTicket.escalationReason || drawerTicket.routing?.escalationReason;
+        const modalTitle = drawerTicket.subject || drawerTicket.title || 'بدون عنوان';
 
-            {/* Drawer Scrollable Content */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              {/* Category and Title */}
-              <div>
-                <span className="text-xs font-bold text-[#c59b27] block mb-1">
-                  التصنيف: {drawerTicket.category}
-                </span>
-                <h2 className="text-xl font-black text-slate-900 dark:text-white leading-snug">
-                  {drawerTicket.title}
-                </h2>
-                <div className="text-xs text-slate-400 mt-1">
-                  تاريخ التقديم: {new Date(drawerTicket.createdAt).toLocaleString('ar-EG')} ({formatRelativeTime(drawerTicket.createdAt)})
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-150">
+            {/* Native clickable backdrop for accessibility */}
+            <button
+              type="button"
+              aria-label="إغلاق نافذة تفاصيل الشكوى"
+              onClick={() => setDrawerTicket(null)}
+              className="absolute inset-0 w-full h-full cursor-default"
+            />
+
+            <div
+              className="relative z-10 w-full max-w-5xl max-h-[86vh] bg-white dark:bg-[#0c1c30] rounded-2xl shadow-2xl flex flex-col border border-[#0a2240]/30 dark:border-[#c59b27]/30 overflow-hidden animate-in zoom-in-95 duration-200"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="ticket-preview-modal-title"
+            >
+              {/* Signature Platform Blue Header */}
+              <div className="px-6 py-4 bg-gradient-to-r from-[#0a2240] via-[#0d2e57] to-[#0a2240] text-white border-b-2 border-[#c59b27]/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="relative w-9 h-9 rounded-full overflow-hidden ring-2 ring-[#c59b27]/80 bg-white p-0.5 shrink-0">
+                      <Image
+                        src="/images/SAMS شعار الاكاديمية.jpeg"
+                        alt="شعار أكاديمية السادات"
+                        fill
+                        sizes="36px"
+                        className="object-contain"
+                      />
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-semibold text-[#dfb136] leading-none mb-0.5">
+                        بطاقة معاينة الشكوى الرسمية
+                      </span>
+                      <span className="font-mono font-black text-base sm:text-lg text-white tracking-wide">
+                        #{drawerTicket.ticketNumber || drawerTicket._id.slice(-6)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {getStatusBadge(
+                      drawerTicket.status,
+                      modalIsEscalated,
+                      isTicketEscalatedToCentralHead(drawerTicket),
+                      drawerTicket.reopenCount,
+                    )}
+                    {getPriorityBadge(drawerTicket.priority)}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setDrawerTicket(null)}
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-200 hover:text-white bg-white/10 hover:bg-white/20 border border-white/15 transition-colors cursor-pointer"
+                  title="إغلاق نافذة المعاينة"
+                  aria-label="إغلاق نافذة المعاينة"
+                >
+                  <CloseIcon className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Landscape Body with Full-Body 30% Opacity Academy Logo Watermark */}
+              <div className="relative flex-1 overflow-hidden flex flex-col bg-white dark:bg-[#0c1c30]">
+                {/* Full-body Academy Logo Watermark (30% opacity) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute inset-0 z-0 flex items-center justify-center overflow-hidden p-4"
+                >
+                  <div className="relative w-full h-full">
+                    <Image
+                      src="/images/SAMS شعار الاكاديمية.jpeg"
+                      alt=""
+                      fill
+                      sizes="(max-width: 1024px) 90vw, 1024px"
+                      className="object-contain opacity-30 mix-blend-multiply dark:mix-blend-normal"
+                    />
+                  </div>
+                </div>
+
+                {/* Scrollable Two-Column Landscape Content */}
+                <div className="relative z-10 flex-1 overflow-y-auto p-5 sm:p-6">
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    {/* Right / Main Column: Subject, Description, AI & Decisions */}
+                    <div className="lg:col-span-7 space-y-4">
+                      {/* Category and Title */}
+                      <div className="p-4 rounded-xl bg-white dark:bg-[#0a192c] border border-slate-200 dark:border-slate-700 shadow-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                          <span className="text-xs font-bold text-[#c59b27]">
+                            التصنيف: {drawerTicket.category}
+                          </span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            تاريخ التقديم: {new Date(drawerTicket.createdAt).toLocaleString('ar-EG')} ({formatRelativeTime(drawerTicket.createdAt)})
+                          </span>
+                        </div>
+                        <h2
+                          id="ticket-preview-modal-title"
+                          className="text-lg sm:text-xl font-black text-[#0a2240] dark:text-white leading-snug"
+                        >
+                          {modalTitle}
+                        </h2>
+                      </div>
+
+                      {/* Full Description */}
+                      <div className="p-4 rounded-xl bg-white dark:bg-[#0a192c] border border-slate-200 dark:border-slate-700 shadow-xs">
+                        <h4 className="text-xs font-bold text-[#0a2240] dark:text-[#dfb136] mb-2">
+                          نص وموضوع الشكوى:
+                        </h4>
+                        <div className="text-sm text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
+                          {drawerTicket.description}
+                        </div>
+                      </div>
+
+                      {/* Reopen Alert & History Box (100% solid opaque) */}
+                      {drawerTicket.reopenHistory && drawerTicket.reopenHistory.length > 0 && (
+                        <div className="p-4 rounded-xl bg-orange-50 dark:bg-orange-950 border border-orange-300 dark:border-orange-800 shadow-xs text-xs space-y-2">
+                          <div className="font-bold text-orange-900 dark:text-orange-200">
+                            {isTicketEscalatedToCentralHead(drawerTicket)
+                              ? `🚨 تصعيد تلقائي للإدارة المركزية — سجل إعادة الفتح (${drawerTicket.reopenCount || drawerTicket.reopenHistory.length}/2)`
+                              : `⚠️ تنبيه لعميد الفرع — سجل إعادة الفتح (${drawerTicket.reopenCount || drawerTicket.reopenHistory.length}/2)`}
+                          </div>
+                          <div className="space-y-2">
+                            {drawerTicket.reopenHistory.map((entry) => (
+                              <div
+                                key={`${entry.reopenNumber}-${entry.reopenedAt}`}
+                                className="p-3 rounded-lg bg-white dark:bg-[#0a192c] border border-orange-200 dark:border-orange-800 space-y-1"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-orange-800 dark:text-orange-300">
+                                  <span>
+                                    إعادة الفتح #{entry.reopenNumber} — أُغلقت سابقاً بواسطة:{' '}
+                                    {getAdminPersonDisplay(entry.previousResolvedBy)}
+                                  </span>
+                                  <span className="text-[10px] font-normal text-slate-500">
+                                    {new Date(entry.reopenedAt).toLocaleString('ar-EG')}
+                                  </span>
+                                </div>
+                                <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
+                                  سبب اعتراض الطالب: {entry.reason}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Resolution notes if resolved or rejected */}
+                      {drawerTicket.resolution?.justification && (
+                        <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800 shadow-xs text-xs space-y-1.5">
+                          <span className="font-bold text-emerald-800 dark:text-emerald-300 block">
+                            حيثيات البت الإداري — تأكيد ({getResolverDisplay(drawerTicket.resolution)}):
+                          </span>
+                          <p className="text-emerald-900 dark:text-emerald-100 leading-relaxed">
+                            {drawerTicket.resolution.justification}
+                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                            {drawerTicket.resolution.resolvedAt && (
+                              <span>
+                                تاريخ القرار:{' '}
+                                {new Date(drawerTicket.resolution.resolvedAt).toLocaleString('ar-EG')}
+                              </span>
+                            )}
+                            {drawerTicket.status === 'تم الحل' &&
+                              drawerTicket.resolution.confirmationDeadline && (
+                                <span className="font-bold text-amber-800 dark:text-amber-300">
+                                  مهلة تأكيد الطالب حتى:{' '}
+                                  {new Date(
+                                    drawerTicket.resolution.confirmationDeadline,
+                                  ).toLocaleString('ar-EG')}
+                                </span>
+                              )}
+                            {drawerTicket.status === 'مغلقة نهائياً' && (
+                              <span className="font-bold text-teal-800 dark:text-teal-300">
+                                {drawerTicket.resolution.closureType === 'STUDENT_CONFIRMED'
+                                  ? 'إغلاق بتأكيد الطالب'
+                                  : 'إغلاق تلقائي بعد 72 ساعة'}
+                              </span>
+                            )}
+                          </div>
+                          {typeof drawerTicket.resolution.studentRating === 'number' && (
+                            <div className="pt-1.5 border-t border-emerald-200 dark:border-emerald-800 text-xs font-bold text-[#a47f1c] dark:text-[#dfb136]">
+                              تقييم الطالب: {'★'.repeat(drawerTicket.resolution.studentRating)}
+                              {'☆'.repeat(5 - drawerTicket.resolution.studentRating)} (
+                              {drawerTicket.resolution.studentRating}/5)
+                              {drawerTicket.resolution.studentFeedback && (
+                                <span className="block font-normal text-emerald-900 dark:text-emerald-200 mt-0.5">
+                                  ملاحظة الطالب: {drawerTicket.resolution.studentFeedback}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Escalation notice if escalated */}
+                      {modalIsEscalated && modalEscalationReason && (
+                        <div className="p-4 rounded-xl bg-purple-50 dark:bg-purple-950 border border-purple-200 dark:border-purple-800 shadow-xs text-xs">
+                          <span className="font-bold text-purple-800 dark:text-purple-300 block mb-1">
+                            موجب التصعيد لمكتب رئيس الأكاديمية:
+                          </span>
+                          <p className="text-purple-900 dark:text-purple-100 leading-relaxed">
+                            {modalEscalationReason}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Left / Side Column: Student Details, Routing, AI Recommendation */}
+                    <div className="lg:col-span-5 space-y-4">
+                      {/* Student Identity Card */}
+                      <div className="p-4 rounded-xl bg-white dark:bg-[#0a192c] border border-slate-200 dark:border-slate-700 shadow-xs space-y-2.5 text-xs">
+                        <h4 className="font-bold text-[#0a2240] dark:text-[#dfb136] pb-1.5 border-b border-slate-200 dark:border-slate-700">
+                          بيانات مقدم الشكوى:
+                        </h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">الاسم:</span>
+                            <span className="font-bold text-slate-900 dark:text-slate-100">{drawerTicket.studentName}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">الهاتف:</span>
+                            <span className="font-mono text-slate-800 dark:text-slate-200" dir="ltr">
+                              {drawerTicket.studentPhone || 'غير مسجل'}
+                            </span>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">البريد الإلكتروني:</span>
+                            <span className="font-mono text-slate-800 dark:text-slate-200 break-all block">
+                              {drawerTicket.studentEmail}
+                            </span>
+                          </div>
+                          {drawerTicket.studentId && (
+                            <div className="sm:col-span-2">
+                              <span className="text-slate-500 dark:text-slate-400 block text-[11px]">الرقم القومي / الجامعي:</span>
+                              <span className="font-mono text-slate-800 dark:text-slate-200">{drawerTicket.studentId}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Assigned Destination */}
+                      <div className="p-4 rounded-xl bg-white dark:bg-[#0a192c] border border-slate-200 dark:border-slate-700 shadow-xs">
+                        <span className="text-xs text-[#0a2240] dark:text-[#dfb136] block mb-1 font-bold">
+                          جهة الاختصاص المعتمدة:
+                        </span>
+                        {modalBranch ? (
+                          <div className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                            {modalBranch.name}
+                            {modalDepartment && ` - ${modalDepartment.name}`}
+                          </div>
+                        ) : drawerTicket.status === 'تم الحل' || drawerTicket.status === 'مغلقة نهائياً' ? (
+                          <span className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
+                            معالجة مركزية مكتملة
+                          </span>
+                        ) : drawerTicket.status === 'مرفوضة' ? (
+                          <span className="text-xs text-rose-700 dark:text-rose-400 font-semibold">
+                            قرار إداري مركزي
+                          </span>
+                        ) : (
+                          <span className="text-xs text-amber-700 dark:text-amber-400 font-semibold italic">
+                            في انتظار التوجيه المركزي
+                          </span>
+                        )}
+                      </div>
+
+                      {/* AI Recommendation Section */}
+                      <div className="p-4 rounded-xl bg-white dark:bg-[#0a192c] border border-slate-200 dark:border-slate-700 shadow-xs">
+                        <h4 className="text-xs font-bold text-[#0a2240] dark:text-[#dfb136] mb-2 flex items-center gap-1.5">
+                          <CompassIcon className="w-4 h-4 text-[#c59b27]" />
+                          <span>تحليل واقتراح الذكاء الاصطناعي:</span>
+                        </h4>
+                        <AiAdvisoryCard analysis={drawerTicket.aiAnalysis} />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Full Description */}
-              <div>
-                <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">
-                  نص وموضوع الشكوى:
-                </h4>
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
-                  {drawerTicket.description}
+              {/* Modal Footer Actions */}
+              <div className="px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-between gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setDrawerTicket(null)}
+                  className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-all cursor-pointer"
+                >
+                  إغلاق
+                </button>
+
+                <div className="flex items-center gap-2">
+                  {canDispatchTicket(drawerTicket) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const t = drawerTicket;
+                        setDrawerTicket(null);
+                        setDispatchTicketTarget(t);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0a2240] hover:bg-[#12335c] rounded-xl shadow-xs border border-[#c59b27]/40 transition-all cursor-pointer"
+                    >
+                      <CompassIcon className="w-3.5 h-3.5 text-[#dfb136]" />
+                      <span>توجيه / تصعيد الشكوى</span>
+                    </button>
+                  )}
+
+                  {canResolveTicket(drawerTicket) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const t = drawerTicket;
+                        setDrawerTicket(null);
+                        setResolveTicketTarget(t);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-all cursor-pointer"
+                    >
+                      <ScaleIcon className="w-3.5 h-3.5" />
+                      <span>البت الإداري في الشكوى</span>
+                    </button>
+                  )}
                 </div>
-              </div>
-
-              {/* AI Recommendation Section */}
-              <div>
-                <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
-                  <CompassIcon className="w-4 h-4 text-[#c59b27]" />
-                  <span>تحليل واقتراح الذكاء الاصطناعي:</span>
-                </h4>
-                <AiAdvisoryCard analysis={drawerTicket.aiAnalysis} />
-              </div>
-
-              {/* Assigned Destination */}
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-                <span className="text-xs text-slate-500 dark:text-slate-400 block mb-1 font-medium">جهة الاختصاص المعتمدة:</span>
-                {drawerTicket.assignedBranch ? (
-                  <div className="font-bold text-[#0a2240] dark:text-[#c59b27] text-sm">
-                    {drawerTicket.assignedBranch.name}
-                    {drawerTicket.assignedDepartment && ` - ${drawerTicket.assignedDepartment.name}`}
-                  </div>
-                ) : drawerTicket.status === 'تم الحل' ? (
-                  <span className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
-                    معالجة مركزية مكتملة
-                  </span>
-                ) : drawerTicket.status === 'مرفوضة' ? (
-                  <span className="text-xs text-rose-700 dark:text-rose-400 font-semibold">
-                    قرار إداري مركزي
-                  </span>
-                ) : (
-                  <span className="text-xs text-amber-600 dark:text-amber-400 font-medium italic">
-                    في انتظار التوجيه المركزي
-                  </span>
-                )}
-              </div>
-
-              {/* Student Identity Card */}
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
-                <h4 className="font-bold text-slate-800 dark:text-slate-200 pb-1 border-b border-slate-200 dark:border-slate-800">
-                  بيانات مقدم الشكوى:
-                </h4>
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">الاسم:</span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">{drawerTicket.studentName}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">الرقم القومي / الجامعي:</span>
-                    <span className="font-mono text-slate-700 dark:text-slate-300">{drawerTicket.studentId}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">البريد الإلكتروني:</span>
-                    <span className="font-mono text-slate-700 dark:text-slate-300 truncate block">{drawerTicket.studentEmail}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">الهاتف:</span>
-                    <span className="font-mono text-slate-700 dark:text-slate-300">{drawerTicket.studentPhone || 'غير مسجل'}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Resolution notes if resolved */}
-              {drawerTicket.resolution && (
-                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs space-y-1.5">
-                  <span className="font-bold text-emerald-800 dark:text-emerald-300 block">
-                    حيثيات البت الإداري — تأكيد ({getResolverDisplay(drawerTicket.resolution)}):
-                  </span>
-                  <p className="text-emerald-900 dark:text-emerald-200 leading-relaxed">
-                    {drawerTicket.resolution.justification}
-                  </p>
-                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400 block pt-1">
-                    تاريخ القرار: {new Date(drawerTicket.resolution.resolvedAt).toLocaleString('ar-EG')}
-                  </span>
-                </div>
-              )}
-
-              {/* Escalation notice if escalated */}
-              {drawerTicket.isEscalatedToPresident && drawerTicket.escalationReason && (
-                <div className="p-4 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900 text-xs">
-                  <span className="font-bold text-purple-800 dark:text-purple-300 block mb-1">
-                    موجب التصعيد لمكتب رئيس الأكاديمية:
-                  </span>
-                  <p className="text-purple-900 dark:text-purple-200 leading-relaxed">{drawerTicket.escalationReason}</p>
-                </div>
-              )}
-            </div>
-
-            {/* Drawer Footer Actions */}
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setDrawerTicket(null)}
-                className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 rounded-xl transition-all cursor-pointer"
-              >
-                إغلاق
-              </button>
-
-              <div className="flex items-center gap-2">
-                {canDispatch && (drawerTicket.status === 'قيد الانتظار' || drawerTicket.status === 'مفتوحة') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const t = drawerTicket;
-                      setDrawerTicket(null);
-                      setDispatchTicketTarget(t);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0a2240] hover:bg-[#12335c] rounded-xl shadow-xs border border-[#c59b27]/30 transition-all cursor-pointer"
-                  >
-                    <CompassIcon className="w-3.5 h-3.5 text-[#dfb136]" />
-                    <span>توجيه / تصعيد الشكوى</span>
-                  </button>
-                )}
-
-                {canResolve && drawerTicket.status !== 'تم الحل' && drawerTicket.status !== 'مرفوضة' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const t = drawerTicket;
-                      setDrawerTicket(null);
-                      setResolveTicketTarget(t);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-all cursor-pointer"
-                  >
-                    <ScaleIcon className="w-3.5 h-3.5" />
-                    <span>البت الإداري في الشكوى</span>
-                  </button>
-                )}
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Modals */}
       {dispatchTicketTarget && (
         <DispatchModal
+          key={dispatchTicketTarget._id}
           ticket={dispatchTicketTarget}
           branches={branches}
           isOpen={true}
@@ -1514,6 +1845,24 @@ export default function AdminDashboardPage() {
                       {d.name}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="bulk-priority-select" className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  اعتماد درجة الأولوية الرسمية (اختياري):
+                </label>
+                <select
+                  id="bulk-priority-select"
+                  value={bulkPriority}
+                  onChange={(e) => setBulkPriority(e.target.value as TicketPriority | '')}
+                  className="w-full py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-[#c59b27] focus:outline-none"
+                >
+                  <option value="">الإبقاء على الأولوية الحالية</option>
+                  <option value="عاجلة">عاجلة</option>
+                  <option value="عالية">عالية</option>
+                  <option value="متوسطة">متوسطة</option>
+                  <option value="منخفضة">منخفضة</option>
                 </select>
               </div>
 
