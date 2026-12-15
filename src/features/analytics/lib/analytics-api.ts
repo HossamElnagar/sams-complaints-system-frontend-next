@@ -7,10 +7,18 @@ export interface ExecutiveSummary {
   openTickets: number;
   inProgressTickets: number;
   resolvedTickets: number;
+  pendingConfirmationTickets: number;
+  closedTickets: number;
+  reopenedTickets: number;
+  everReopenedTickets: number;
+  centralEscalatedReopens: number;
   rejectedTickets: number;
   escalatedCount: number;
   resolutionRate: number;
+  reopenRate: number;
   averageResolutionHours: number;
+  averageStudentRating: number | null;
+  ratedTicketsCount: number;
 }
 
 export interface BranchAnalytics {
@@ -19,9 +27,27 @@ export interface BranchAnalytics {
   code: string;
   total: number;
   resolved: number;
+  closed: number;
   inProgress: number;
+  reopened: number;
+  everReopened: number;
   escalated: number;
   resolutionRate: number;
+  reopenRate: number;
+}
+
+export interface StaffReopenAnalytics {
+  staffId: string;
+  fullName: string;
+  email: string;
+  role: string;
+  branchName: string;
+  totalResolutions: number;
+  confirmedOrActiveResolutions: number;
+  reopenedCount: number;
+  reopenRate: number;
+  averageRating: number | null;
+  ratedCount: number;
 }
 
 export interface CategoryAnalytics {
@@ -58,6 +84,22 @@ export async function fetchBranchBreakdown(token: string): Promise<BranchAnalyti
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.message || 'فشل تحميل إحصائيات الفروع');
+  }
+  return data;
+}
+
+export async function fetchStaffReopenMetrics(token: string): Promise<StaffReopenAnalytics[]> {
+  const res = await fetch(`${API_BASE_URL}/analytics/staff-reopen`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    cache: 'no-store',
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || 'فشل تحميل مؤشرات إعادة الفتح للموظفين');
   }
   return data;
 }

@@ -11,9 +11,11 @@ import {
 import {
   ExecutiveSummary,
   BranchAnalytics,
+  StaffReopenAnalytics,
   CategoryAnalytics,
   fetchExecutiveSummary,
   fetchBranchBreakdown,
+  fetchStaffReopenMetrics,
   fetchCategoryBreakdown,
   fetchPresidentEscalations,
   downloadCsvReport,
@@ -42,6 +44,7 @@ export default function PresidentBiDashboardPage() {
   // Analytics states
   const [summary, setSummary] = useState<ExecutiveSummary | null>(null);
   const [branches, setBranches] = useState<BranchAnalytics[]>([]);
+  const [staffReopenMetrics, setStaffReopenMetrics] = useState<StaffReopenAnalytics[]>([]);
   const [categories, setCategories] = useState<CategoryAnalytics[]>([]);
   const [escalatedTickets, setEscalatedTickets] = useState<AdminTicket[]>([]);
   const [escalationsCursor, setEscalationsCursor] = useState<string | null>(null);
@@ -106,13 +109,15 @@ export default function PresidentBiDashboardPage() {
     Promise.all([
       fetchExecutiveSummary(token),
       fetchBranchBreakdown(token),
+      fetchStaffReopenMetrics(token),
       fetchCategoryBreakdown(token),
       fetchPresidentEscalations(token, 20, null),
     ])
-      .then(([summaryData, branchData, categoryData, escalationsData]) => {
+      .then(([summaryData, branchData, staffData, categoryData, escalationsData]) => {
         if (!ignore) {
           setSummary(summaryData);
           setBranches(branchData);
+          setStaffReopenMetrics(staffData);
           setCategories(categoryData);
           setEscalatedTickets(escalationsData.items);
           setEscalationsCursor(escalationsData.nextCursor);
@@ -333,7 +338,7 @@ export default function PresidentBiDashboardPage() {
         )}
 
         {/* ── KPI Widgets ── */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 md:gap-5">
           {/* Card 1: Total Volume */}
           <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none relative overflow-hidden">
             <div className="absolute top-0 right-0 w-full h-1 bg-[#0a2240] dark:bg-[#c59b27]" />
@@ -345,7 +350,7 @@ export default function PresidentBiDashboardPage() {
               {summary?.totalTickets ?? '...'}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
-              على مستوى كافة فروع وكليات الأكاديمية
+              مغلقة نهائياً: {summary?.closedTickets ?? 0} • بانتظار التأكيد: {summary?.pendingConfirmationTickets ?? 0}
             </p>
           </div>
 
@@ -371,7 +376,37 @@ export default function PresidentBiDashboardPage() {
             </div>
           </div>
 
-          {/* Card 3: Presidential Escalations */}
+          {/* Card 3: Reopen Rate KPI (Fake Closure Detector) */}
+          <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-orange-300 dark:border-orange-900/60 shadow-md shadow-orange-950/5 dark:shadow-none relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-full h-1 bg-orange-500" />
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-300 text-xs font-semibold mb-2">
+              <span>نسبة إعادة الفتح (Reopen Rate)</span>
+              <RefreshIcon className="w-4 h-4 text-orange-600 dark:text-orange-400" />
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span
+                className={`text-3xl font-black ${
+                  (summary?.reopenRate ?? 0) > 15
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : (summary?.reopenRate ?? 0) > 0
+                      ? 'text-orange-600 dark:text-orange-300'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {summary ? `${summary.reopenRate}%` : '...'}
+              </span>
+              <span className="text-xs text-slate-400">
+                ({summary?.everReopenedTickets ?? 0} أُعيد فتحها)
+              </span>
+            </div>
+            <p className="text-[11px] text-orange-700 dark:text-orange-300 mt-2 font-medium">
+              {summary?.averageStudentRating !== null && summary?.averageStudentRating !== undefined
+                ? `متوسط تقييم الطلاب: ★ ${summary.averageStudentRating}/5 (${summary.ratedTicketsCount})`
+                : `مُعاد فتحها حالياً: ${summary?.reopenedTickets ?? 0}`}
+            </p>
+          </div>
+
+          {/* Card 4: Presidential Escalations */}
           <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none relative overflow-hidden">
             <div className="absolute top-0 right-0 w-full h-1 bg-purple-500" />
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-300 text-xs font-semibold mb-2">
@@ -382,11 +417,11 @@ export default function PresidentBiDashboardPage() {
               {summary?.escalatedCount ?? escalatedTickets.length}
             </div>
             <p className="text-[11px] text-purple-700 dark:text-purple-300 mt-2 font-medium">
-              تتطلب توجيهاً أو بتاً سيادياً مباشراً
+              تصعيد مركزي (إعادة فتح #2): {summary?.centralEscalatedReopens ?? 0}
             </p>
           </div>
 
-          {/* Card 4: Average SLA Hours */}
+          {/* Card 5: Average SLA Hours */}
           <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none relative overflow-hidden">
             <div className="absolute top-0 right-0 w-full h-1 bg-[#c59b27]" />
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-300 text-xs font-semibold mb-2">
@@ -431,12 +466,24 @@ export default function PresidentBiDashboardPage() {
                       <span className="font-bold text-slate-800 dark:text-slate-200">
                         {b.name} ({b.code})
                       </span>
-                      <div className="flex items-center gap-3 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
                         <span className="text-slate-500">إجمالي: {b.total}</span>
                         <span className="text-emerald-600 font-bold">حل: {b.resolved}</span>
                         {b.escalated > 0 && (
                           <span className="text-purple-600 font-bold">تصعيد: {b.escalated}</span>
                         )}
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-bold border ${
+                            b.reopenRate > 15
+                              ? 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
+                              : b.reopenRate > 0
+                                ? 'bg-orange-50 text-orange-700 border-orange-300 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                          }`}
+                          title={`حالات أُعيد فتحها: ${b.everReopened}`}
+                        >
+                          إعادة فتح: {b.reopenRate}%
+                        </span>
                         <span className="font-mono font-bold text-[#0a2240] dark:text-[#c59b27]">
                           {b.resolutionRate}%
                         </span>
@@ -510,6 +557,122 @@ export default function PresidentBiDashboardPage() {
         </div>
 
         {/* ─────────────────────────────────────────────────────────────
+            3B. Staff Reopen Rate Table (Premature / Fake Closure Detection)
+        ───────────────────────────────────────────────────────────── */}
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#0c1c30] border border-orange-300 dark:border-orange-900/60 shadow-md shadow-orange-950/5 dark:shadow-none">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
+            <div className="flex items-center gap-2.5">
+              <RefreshIcon className="w-5 h-5 text-orange-600 dark:text-orange-400" />
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  مؤشر نسبة إعادة الفتح لكل موظف (Reopen Rate — كشف الإغلاق الشكلي)
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  يرصد الموظفين الذين يعترض الطلاب على قرارات إغلاقهم للشكاوى ويعيدون فتحها، مرتبين من الأعلى خطورة للأقل
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-300 border border-orange-300 dark:border-orange-800">
+              {staffReopenMetrics.length} كوادر مسجل لهم قرارات حل
+            </span>
+          </div>
+
+          {staffReopenMetrics.length === 0 ? (
+            <p className="text-xs text-slate-400 text-center py-6">
+              لا توجد بيانات كافية لحساب مؤشر إعادة الفتح للموظفين حالياً
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-semibold">
+                    <th className="py-3 px-3">الموظف / المسؤول</th>
+                    <th className="py-3 px-3">الفرع</th>
+                    <th className="py-3 px-3 text-center">إجمالي الحلول</th>
+                    <th className="py-3 px-3 text-center">حالات أُعيد فتحها</th>
+                    <th className="py-3 px-3 text-center">نسبة إعادة الفتح</th>
+                    <th className="py-3 px-3 text-center">تقييم الطلاب</th>
+                    <th className="py-3 px-3 text-center">مؤشر الجودة</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {staffReopenMetrics.map((s) => {
+                    const roleText =
+                      s.role === 'ACADEMY_PRESIDENT'
+                        ? 'رئيس الأكاديمية'
+                        : s.role === 'CENTRAL_COMPLAINTS_HEAD'
+                          ? 'الإدارة المركزية'
+                          : s.role === 'BRANCH_DEAN'
+                            ? 'عميد الفرع'
+                            : 'موظف قسم';
+                    const severityBadge =
+                      s.reopenRate >= 25
+                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300'
+                        : s.reopenRate > 0
+                          ? 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300 border-orange-300'
+                          : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300';
+                    const severityLabel =
+                      s.reopenRate >= 25
+                        ? 'تحذير إغلاق شكلي'
+                        : s.reopenRate > 0
+                          ? 'بحاجة للمتابعة'
+                          : 'جودة حل ممتازة';
+
+                    return (
+                      <tr
+                        key={s.staffId}
+                        className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
+                          s.reopenRate >= 25 ? 'bg-rose-50/30 dark:bg-rose-950/15' : ''
+                        }`}
+                      >
+                        <td className="py-3 px-3">
+                          <div className="font-bold text-slate-900 dark:text-slate-100">
+                            {s.fullName}
+                          </div>
+                          <div className="text-[11px] text-slate-400">{roleText}</div>
+                        </td>
+                        <td className="py-3 px-3 text-slate-700 dark:text-slate-300">
+                          {s.branchName}
+                        </td>
+                        <td className="py-3 px-3 text-center font-mono font-bold text-slate-800 dark:text-slate-200">
+                          {s.totalResolutions}
+                        </td>
+                        <td className="py-3 px-3 text-center font-mono font-bold text-orange-700 dark:text-orange-300">
+                          {s.reopenedCount}
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <span
+                            className={`inline-flex px-2.5 py-0.5 rounded-full font-mono font-bold border ${severityBadge}`}
+                          >
+                            {s.reopenRate}%
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          {s.averageRating !== null ? (
+                            <span className="font-bold text-[#a47f1c] dark:text-[#dfb136]">
+                              ★ {s.averageRating}/5 ({s.ratedCount})
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <span
+                            className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${severityBadge}`}
+                          >
+                            {severityLabel}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* ─────────────────────────────────────────────────────────────
             4. Presidential Escalation Action Table
         ───────────────────────────────────────────────────────────── */}
         <div className="p-6 rounded-2xl bg-white dark:bg-[#0c1c30] border border-purple-300 dark:border-purple-900/60 shadow-md shadow-purple-950/5 dark:shadow-none">
@@ -564,27 +727,34 @@ export default function PresidentBiDashboardPage() {
                         <div className="text-[11px] text-slate-400">{t.studentId}</div>
                       </td>
                       <td className="py-3 px-3 text-slate-700 dark:text-slate-300">
-                        {t.assignedBranch?.name || 'غير محدد'}
+                        {t.assignedBranch?.name || t.routing?.assignedBranchId?.name || 'غير محدد'}
                       </td>
                       <td className="py-3 px-3 font-medium text-[#c59b27]">
                         {t.category}
                       </td>
                       <td className="py-3 px-4 text-purple-900 dark:text-purple-200 bg-purple-50/50 dark:bg-purple-950/30 rounded-lg">
-                        {t.escalationReason || 'تم التصعيد للنظر الرئاسي'}
+                        {t.escalationReason || t.routing?.escalationReason || 'تم التصعيد للنظر الرئاسي'}
                       </td>
                       <td className="py-3 px-3">
                         <span className={`inline-flex px-2 py-0.5 rounded text-[11px] font-bold ${
-                          t.status === 'تم الحل'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : t.status === 'مرفوضة'
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-amber-100 text-amber-800'
+                          t.status === 'مغلقة نهائياً'
+                            ? 'bg-teal-100 text-teal-900'
+                            : t.status === 'تم الحل'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : t.status === 'مُعاد فتحها'
+                                ? 'bg-orange-100 text-orange-900'
+                                : t.status === 'مرفوضة'
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : 'bg-amber-100 text-amber-800'
                         }`}>
                           {t.status}
                         </span>
                       </td>
                       <td className="py-3 px-3 print:hidden">
-                        {(adminUser?.role === 'ACADEMY_PRESIDENT' || adminUser?.role === 'AcademyPresident') && t.status !== 'تم الحل' && t.status !== 'مرفوضة' ? (
+                        {(adminUser?.role === 'ACADEMY_PRESIDENT' || adminUser?.role === 'AcademyPresident') &&
+                        t.status !== 'تم الحل' &&
+                        t.status !== 'مغلقة نهائياً' &&
+                        t.status !== 'مرفوضة' ? (
                           <button
                             type="button"
                             onClick={() => setResolvingTicket(t)}
@@ -593,7 +763,7 @@ export default function PresidentBiDashboardPage() {
                             <ScaleIcon className="w-3.5 h-3.5" />
                             <span>البت السيادي</span>
                           </button>
-                        ) : t.status === 'تم الحل' || t.status === 'مرفوضة' ? (
+                        ) : t.status === 'تم الحل' || t.status === 'مغلقة نهائياً' || t.status === 'مرفوضة' ? (
                           <span className="text-slate-400 text-xs">تم البت</span>
                         ) : null}
                       </td>
