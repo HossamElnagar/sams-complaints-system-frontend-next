@@ -921,14 +921,14 @@ export default function AdminDashboardPage() {
 
                         {/* Quick Actions */}
                         <td className="py-3.5 px-4 whitespace-nowrap text-center">
-                          <div
-                            className="inline-flex items-center gap-1.5"
-                            onClick={(e) => e.stopPropagation()}
-                          >
+                          <div className="inline-flex items-center gap-1.5">
                             {canDispatch && (ticket.status === 'قيد الانتظار' || ticket.status === 'مفتوحة') && (
                               <button
                                 type="button"
-                                onClick={() => setDispatchTicketTarget(ticket)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDispatchTicketTarget(ticket);
+                                }}
                                 className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-[#0a2240] hover:bg-[#12335c] rounded-lg shadow-xs border border-[#c59b27]/30 transition-all cursor-pointer"
                                 title="توجيه أو تصعيد الشكوى فوراً"
                               >
@@ -940,7 +940,10 @@ export default function AdminDashboardPage() {
                             {canResolve && ticket.status !== 'تم الحل' && ticket.status !== 'مرفوضة' && (
                               <button
                                 type="button"
-                                onClick={() => setResolveTicketTarget(ticket)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setResolveTicketTarget(ticket);
+                                }}
                                 className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs transition-all cursor-pointer"
                                 title="البت الإداري في الشكوى"
                               >
@@ -951,7 +954,10 @@ export default function AdminDashboardPage() {
 
                             <button
                               type="button"
-                              onClick={() => setDrawerTicket(ticket)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDrawerTicket(ticket);
+                              }}
                               className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg transition-all cursor-pointer"
                               title="معاينة الشكوى في اللوحة الجانبية"
                             >
@@ -1454,10 +1460,11 @@ export default function AdminDashboardPage() {
 
             <form onSubmit={handleBulkDispatchSubmit} className="space-y-4 mt-4 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="bulk-branch-select" className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   الفرع المستهدف بالتوجيه الجماعي:
                 </label>
                 <select
+                  id="bulk-branch-select"
                   value={bulkBranchId}
                   onChange={(e) => setBulkBranchId(e.target.value)}
                   className="w-full py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-[#c59b27] focus:outline-none"
@@ -1471,10 +1478,11 @@ export default function AdminDashboardPage() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="bulk-dept-select" className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   القسم أو الإدارة المختصة (اختياري):
                 </label>
                 <select
+                  id="bulk-dept-select"
                   value={bulkDeptId}
                   onChange={(e) => setBulkDeptId(e.target.value)}
                   disabled={bulkDepartments.length === 0}
@@ -1490,10 +1498,11 @@ export default function AdminDashboardPage() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="bulk-dispatch-note" className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   ملاحظات التوجيه الجماعي:
                 </label>
                 <textarea
+                  id="bulk-dispatch-note"
                   value={bulkDispatchNote}
                   onChange={(e) => setBulkDispatchNote(e.target.value)}
                   placeholder="ملاحظات أو توجيهات موحدة لكافة الشكاوى المحددة..."

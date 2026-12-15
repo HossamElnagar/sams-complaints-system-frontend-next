@@ -27,9 +27,11 @@ const ROLES_OPTIONS = [
 
 function generateRandomPassword(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+  const randomValues = new Uint32Array(12);
+  crypto.getRandomValues(randomValues);
   let res = '';
   for (let i = 0; i < 12; i++) {
-    res += chars.charAt(Math.floor(Math.random() * chars.length));
+    res += chars.charAt(randomValues[i] % chars.length);
   }
   return res;
 }
@@ -157,10 +159,11 @@ export function AddStaffModal({
         {/* Form */}
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="staff-fullname-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
               الاسم الكامل واللقب *
             </label>
             <input
+              id="staff-fullname-input"
               type="text"
               required
               minLength={3}
@@ -172,10 +175,11 @@ export function AddStaffModal({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="staff-email-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
               البريد الإلكتروني المؤسسي *
             </label>
             <input
+              id="staff-email-input"
               type="email"
               required
               value={email}
@@ -187,11 +191,12 @@ export function AddStaffModal({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="staff-password-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
               كلمة المرور المؤقتة *
             </label>
             <div className="flex gap-2">
               <input
+                id="staff-password-input"
                 type="text"
                 required
                 minLength={8}
@@ -214,10 +219,11 @@ export function AddStaffModal({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="staff-role-select" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
               الدور الوظيفي والصلاحية *
             </label>
             <select
+              id="staff-role-select"
               value={role}
               onChange={(e) => setRole(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#c59b27]"
@@ -232,10 +238,11 @@ export function AddStaffModal({
 
           {requiresBranch && (
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="staff-branch-select" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 الفرع التابع له *
               </label>
               <select
+                id="staff-branch-select"
                 required={requiresBranch}
                 value={selectedBranchId}
                 onChange={(e) => handleBranchChange(e.target.value)}
@@ -253,10 +260,11 @@ export function AddStaffModal({
 
           {requiresDept && (
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="staff-dept-select" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 القسم التابع له بالفرع *
               </label>
               <select
+                id="staff-dept-select"
                 required={requiresDept}
                 disabled={!selectedBranchId || isLoadingDepartments || departments.length === 0}
                 value={selectedDeptId}

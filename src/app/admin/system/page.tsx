@@ -92,9 +92,13 @@ export default function SystemManagementPage() {
   // Fetch branches once
   useEffect(() => {
     let ignore = false;
-    fetchBranches().then((data) => {
-      if (!ignore) setBranches(data);
-    });
+    fetchBranches()
+      .then((data) => {
+        if (!ignore) setBranches(data);
+      })
+      .catch(() => {
+        // Branch filter list remains empty on initial fetch failure
+      });
     return () => {
       ignore = true;
     };
@@ -104,7 +108,9 @@ export default function SystemManagementPage() {
     setSelectedBranchFilter(branchId);
     setSelectedDeptFilter('');
     if (branchId) {
-      fetchDepartments(branchId).then((data) => setDepartments(data));
+      fetchDepartments(branchId)
+        .then((data) => setDepartments(data))
+        .catch(() => setDepartments([]));
     } else {
       setDepartments([]);
     }
@@ -542,7 +548,11 @@ export default function SystemManagementPage() {
           onSuccess={() => {
             setIsAddBranchOpen(false);
             // Refresh branches
-            fetchBranches().then((data) => setBranches(data));
+            fetchBranches()
+              .then((data) => setBranches(data))
+              .catch(() => {
+                // Non-fatal: existing branch list remains visible
+              });
             setRefreshTrigger((prev) => prev + 1);
           }}
         />

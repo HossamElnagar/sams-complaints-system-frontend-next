@@ -124,10 +124,11 @@ export function AddBranchModal({
           {tab === 'branch' ? (
             <>
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="branch-name-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   اسم الفرع الأكاديمي *
                 </label>
                 <input
+                  id="branch-name-input"
                   type="text"
                   required
                   value={branchName}
@@ -137,10 +138,11 @@ export function AddBranchModal({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="branch-code-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   كود الفرع (إنجليزي 3 أحرف) *
                 </label>
                 <input
+                  id="branch-code-input"
                   type="text"
                   required
                   maxLength={5}
@@ -155,10 +157,11 @@ export function AddBranchModal({
           ) : (
             <>
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="dept-branch-select" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   الفرع المستهدف *
                 </label>
                 <select
+                  id="dept-branch-select"
                   required
                   value={targetBranchId}
                   onChange={(e) => setTargetBranchId(e.target.value)}
@@ -172,10 +175,11 @@ export function AddBranchModal({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="dept-name-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   اسم القسم أو الإدارة *
                 </label>
                 <input
+                  id="dept-name-input"
                   type="text"
                   required
                   value={deptName}
@@ -185,10 +189,11 @@ export function AddBranchModal({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="dept-code-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   كود القسم (إنجليزي) *
                 </label>
                 <input
+                  id="dept-code-input"
                   type="text"
                   required
                   maxLength={6}
