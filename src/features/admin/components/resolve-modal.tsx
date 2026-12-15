@@ -80,12 +80,33 @@ export function ResolveModal({
             <span className="text-[#c59b27] font-bold">{ticket.category}</span>
           </div>
           <p className="font-bold text-slate-900 dark:text-slate-100 line-clamp-1">
-            {ticket.title}
+            {ticket.subject || ticket.title || 'بدون عنوان'}
           </p>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            مقدم الشكوى: {ticket.studentName} ({ticket.studentId})
+            مقدم الشكوى: {ticket.studentName}
+            {ticket.studentId ? ` (${ticket.studentId})` : ''}
           </p>
         </div>
+
+        {/* Reopen Context Warning if reopened */}
+        {ticket.reopenHistory && ticket.reopenHistory.length > 0 && (() => {
+          const latestReopen = ticket.reopenHistory[ticket.reopenHistory.length - 1];
+          const prevResolverName =
+            latestReopen.previousResolvedBy && typeof latestReopen.previousResolvedBy === 'object'
+              ? latestReopen.previousResolvedBy.fullName
+              : null;
+          return (
+            <div className="mt-3 p-3.5 rounded-xl bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-800 text-xs space-y-1">
+              <div className="font-bold text-orange-900 dark:text-orange-200">
+                ⚠️ تنبيه: شكوى مُعاد فتحها (المرة #{latestReopen.reopenNumber})
+                {prevResolverName ? ` — الإغلاق السابق: ${prevResolverName}` : ''}
+              </div>
+              <p className="text-orange-800 dark:text-orange-300 leading-relaxed">
+                سبب اعتراض الطالب: {latestReopen.reason}
+              </p>
+            </div>
+          );
+        })()}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           {error && (
@@ -138,7 +159,9 @@ export function ResolveModal({
               حيثيات ومبررات القرار الإداري (إلزامي - 10 أحرف كحد أدنى):
             </label>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">
-              سيتم إدراج هذا القرار مع اسم الموظف والتوقيت في السجل الزمني التوثيقي للطالب.
+              {resolutionStatus === 'تم الحل'
+                ? 'سيتم إدراج القرار مع اسمك في سجل الطالب، وتدخل الشكوى نافذة تأكيد الطالب (72 ساعة) ويُحتسب أي إعادة فتح في مؤشر جودة الحل (Reopen Rate).'
+                : 'سيتم إدراج هذا القرار مع اسم الموظف والتوقيت في السجل الزمني التوثيقي للطالب.'}
             </p>
             <textarea
               id="resolution-justification"

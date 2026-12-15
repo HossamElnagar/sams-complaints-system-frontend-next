@@ -24,12 +24,15 @@ export interface DepartmentItem {
   isActive: boolean;
 }
 
+export type TicketPriority = 'منخفضة' | 'متوسطة' | 'عالية' | 'عاجلة';
+
 export interface DispatchPayload {
   assignedBranchId?: string;
   assignedDepartmentId?: string;
   isEscalatedToPresident?: boolean;
   escalationReason?: string;
   dispatchNote?: string;
+  priority?: TicketPriority;
 }
 
 export interface ResolvePayload {
@@ -44,6 +47,16 @@ export interface ResolvedByAdmin {
   role?: string;
 }
 
+export interface ReopenHistoryEntry {
+  reason: string;
+  previousResolvedBy?: ResolvedByAdmin | string | null;
+  previousJustification?: string;
+  previousResolvedAt?: string | null;
+  reopenNumber: number;
+  escalatedToCentralHead: boolean;
+  reopenedAt: string;
+}
+
 export interface AdminTicket {
   _id: string;
   ticketNumber: string;
@@ -51,11 +64,29 @@ export interface AdminTicket {
   studentId: string;
   studentEmail: string;
   studentPhone?: string;
-  title: string;
+  subject?: string;
+  title?: string;
   description: string;
   category: string;
   priority: string;
   status: string;
+  routing?: {
+    assignedBranchId?: {
+      _id: string;
+      name: string;
+      code?: string;
+    } | null;
+    assignedDepartmentId?: {
+      _id: string;
+      name: string;
+      code?: string;
+    } | null;
+    isEscalatedToPresident?: boolean;
+    escalationReason?: string;
+    isEscalatedToCentralHead?: boolean;
+    centralEscalationReason?: string;
+    centralEscalatedAt?: string | null;
+  } | null;
   assignedBranch?: {
     _id: string;
     name: string;
@@ -69,11 +100,18 @@ export interface AdminTicket {
   isEscalatedToPresident?: boolean;
   escalationReason?: string;
   resolution?: {
-    justification: string;
+    justification?: string;
     resolvedBy?: ResolvedByAdmin | string | null;
     resolvedByRole?: string;
-    resolvedAt: string;
+    resolvedAt?: string | null;
+    confirmationDeadline?: string | null;
+    closedAt?: string | null;
+    closureType?: 'STUDENT_CONFIRMED' | 'AUTO_CLOSED' | null;
+    studentRating?: number | null;
+    studentFeedback?: string;
   } | null;
+  reopenCount?: number;
+  reopenHistory?: ReopenHistoryEntry[];
   aiAnalysis?: {
     summary?: string;
     recommendedBranch?: string;

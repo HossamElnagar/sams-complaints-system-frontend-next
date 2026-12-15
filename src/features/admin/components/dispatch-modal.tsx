@@ -5,10 +5,18 @@ import {
   AdminTicket,
   BranchItem,
   DepartmentItem,
+  TicketPriority,
   fetchDepartments,
   dispatchTicket,
 } from '../lib/admin-api';
 import { CompassIcon, CloseIcon } from '@/components/ui/icons';
+
+const OFFICIAL_PRIORITY_OPTIONS: TicketPriority[] = [
+  'منخفضة',
+  'متوسطة',
+  'عالية',
+  'عاجلة',
+];
 
 interface DispatchModalProps {
   ticket: AdminTicket | null;
@@ -37,9 +45,16 @@ export function DispatchModal({
     : undefined;
 
   const initialBranchId = aiBranchMatch?._id || (branches.length > 0 ? branches[0]._id : '');
+  const initialPriority: TicketPriority = OFFICIAL_PRIORITY_OPTIONS.includes(
+    ticket?.priority as TicketPriority,
+  )
+    ? (ticket?.priority as TicketPriority)
+    : 'متوسطة';
+
   const [selectedBranchId, setSelectedBranchId] = useState(initialBranchId);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [selectedDeptId, setSelectedDeptId] = useState('');
+  const [selectedPriority, setSelectedPriority] = useState<TicketPriority>(initialPriority);
   const [isEscalated, setIsEscalated] = useState(false);
   const [escalationReason, setEscalationReason] = useState('');
   const [dispatchNote, setDispatchNote] = useState('');
@@ -147,6 +162,7 @@ export function DispatchModal({
         assignedBranchId: !isEscalated ? activeBranchId : undefined,
         assignedDepartmentId: !isEscalated ? selectedDeptId : undefined,
         dispatchNote: dispatchNote || undefined,
+        priority: selectedPriority,
       });
 
       onSuccess();
@@ -170,8 +186,10 @@ export function DispatchModal({
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg"
+            aria-label="إغلاق"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg cursor-pointer"
           >
             <CloseIcon className="w-5 h-5" />
           </button>
@@ -229,17 +247,41 @@ export function DispatchModal({
             </div>
           )}
 
+          {/* Official Priority Assignment (Central Triage Gate) */}
+          <div>
+            <label htmlFor="dispatch-priority" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              اعتماد درجة الأولوية الرسمية *
+            </label>
+            <select
+              id="dispatch-priority"
+              required
+              value={selectedPriority}
+              onChange={(e) => setSelectedPriority(e.target.value as TicketPriority)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#c59b27]"
+            >
+              {OFFICIAL_PRIORITY_OPTIONS.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              تُعتمد الأولوية الرسمية من قِبل الإدارة المركزية بعد فحص مضمون الشكوى (الافتراضي: متوسطة).
+            </p>
+          </div>
+
           {/* Toggle Escalation to President */}
           <div className="p-4 rounded-xl border border-amber-300 dark:border-amber-900/70 bg-amber-50/60 dark:bg-amber-950/30 flex items-center justify-between">
-            <div>
+            <label htmlFor="dispatch-escalate" className="cursor-pointer">
               <span className="block text-sm font-bold text-amber-900 dark:text-amber-200">
                 تصعيد مباشر لمكتب رئيس الأكاديمية
               </span>
               <span className="text-xs text-amber-700 dark:text-amber-400">
                 للحالات الاستثنائية والقرارات السيادية التي تتطلب بت العميد/رئيس الأكاديمية
               </span>
-            </div>
+            </label>
             <input
+              id="dispatch-escalate"
               type="checkbox"
               checked={isEscalated}
               onChange={(e) => setIsEscalated(e.target.checked)}
