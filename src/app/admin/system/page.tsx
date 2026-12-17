@@ -16,10 +16,11 @@ import {
 } from '@/features/admin/lib/admin-api';
 import { AddStaffModal } from '@/features/admin/components/add-staff-modal';
 import { AddBranchModal } from '@/features/admin/components/add-branch-modal';
+import { SamsLoader } from '@/components/ui/sams-loader';
+import { useMinimumLoading } from '@/hooks/use-minimum-loading';
 import {
   ShieldCheckIcon,
   UserPlusIcon,
-  RefreshIcon,
   BuildingIcon,
   UserIcon,
   CheckCircleIcon,
@@ -59,6 +60,9 @@ export default function SystemManagementPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const showAuthLoader = useMinimumLoading(isAuthChecking, 600);
+  const showStaffLoader = useMinimumLoading(isLoading, 600);
 
   // Authentication check
   useEffect(() => {
@@ -174,12 +178,13 @@ export default function SystemManagementPage() {
   };
 
   // Auth checking view
-  if (isAuthChecking) {
+  if (showAuthLoader) {
     return (
-      <div className="container mx-auto px-4 py-20 text-center max-w-lg">
-        <RefreshIcon className="w-8 h-8 text-[#c59b27] animate-spin mx-auto mb-3" />
-        <p className="text-sm text-slate-500 font-semibold">جاري التحقق من صلاحيات مدير النظام...</p>
-      </div>
+      <SamsLoader
+        variant="fullpage"
+        label="جاري التحقق من صلاحيات مدير النظام..."
+        subLabel="بوابة الشكاوى الأكاديمية"
+      />
     );
   }
 
@@ -399,11 +404,12 @@ export default function SystemManagementPage() {
             4. Staff Table (Figma Operators Table)
         ───────────────────────────────────────────────────────────── */}
         <div className="rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none overflow-hidden">
-          {isLoading ? (
-            <div className="p-16 text-center text-slate-400">
-              <RefreshIcon className="w-8 h-8 animate-spin mx-auto mb-2 text-[#c59b27]" />
-              <p className="text-xs font-bold">جاري تحميل سجل المشغلين والكوادر...</p>
-            </div>
+          {showStaffLoader ? (
+            <SamsLoader
+              variant="inline"
+              label="جاري تحميل سجل المشغلين والكوادر..."
+              subLabel="بوابة الشكاوى الأكاديمية"
+            />
           ) : staff.length === 0 ? (
             <div className="p-16 text-center text-slate-400">
               <UserIcon className="w-12 h-12 mx-auto mb-2 opacity-30" />
