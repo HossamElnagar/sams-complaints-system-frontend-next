@@ -9,15 +9,19 @@ import {
   AdminTicket,
   BranchItem,
   DepartmentItem,
+  ScopedTicketStats,
   TicketPriority,
   fetchBranches,
   fetchDepartments,
   fetchScopedTickets,
+  fetchScopedTicketStats,
   dispatchTicket,
 } from '@/features/admin/lib/admin-api';
 import { DispatchModal } from '@/features/admin/components/dispatch-modal';
 import { ResolveModal } from '@/features/admin/components/resolve-modal';
 import { AiAdvisoryCard } from '@/features/tickets/components/ai-advisory-card';
+import { SamsLoader } from '@/components/ui/sams-loader';
+import { useMinimumLoading } from '@/hooks/use-minimum-loading';
 import {
   ScaleIcon,
   RefreshIcon,
@@ -36,7 +40,7 @@ const STATUS_TABS = [
   'تم الحل',
   'مغلقة نهائياً',
   'مرفوضة',
-  'تصعيد مركزي',
+  'مصعدة مركزياً لتكرار الفتح',
   'مصعدة للرئيس',
 ];
 
@@ -65,6 +69,7 @@ export default function AdminDashboardPage() {
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [branches, setBranches] = useState<BranchItem[]>([]);
   const [tickets, setTickets] = useState<AdminTicket[]>([]);
+  const [scopedStats, setScopedStats] = useState<ScopedTicketStats | null>(null);
 
   const [selectedStatus, setSelectedStatus] = useState<string>('الكل');
   const [selectedCategory, setSelectedCategory] = useState<string>('الكل');
@@ -73,7 +78,7 @@ export default function AdminDashboardPage() {
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [debouncedSearch, setDebouncedSearch] = useState<string>('');
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
@@ -99,6 +104,9 @@ export default function AdminDashboardPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState<boolean>(false);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+
+  const showAuthLoader = useMinimumLoading(isAuthChecking, 600);
+  const showTicketsLoader = useMinimumLoading(isLoading, 600);
 
   // Load session auth asynchronously
   useEffect(() => {
@@ -228,6 +236,26 @@ export default function AdminDashboardPage() {
 
     return () => clearTimeout(timer);
   }, [searchQuery, debouncedSearch]);
+
+  // Fetch database-wide scoped metrics (independent of pagination or active table filters)
+  useEffect(() => {
+    let ignore = false;
+    if (!token) return;
+
+    fetchScopedTicketStats(token)
+      .then((stats) => {
+        if (!ignore) {
+          setScopedStats(stats);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: metrics fall back cleanly if temporarily unavailable
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [token, refreshTrigger]);
 
   // Fetch scoped tickets asynchronously whenever token, filters, sorting, or refreshTrigger changes
   useEffect(() => {
@@ -378,26 +406,108 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const getAdminPersonDisplay = (person?: AdminTicket['resolution'] extends infer R ? (R extends { resolvedBy?: infer B } ? B : never) : never): string => {
+  const getPersonBranchName = (
+    person?: AdminTicket['resolution'] extends infer R
+      ? R extends { resolvedBy?: infer B }
+        ? B
+        : never
+      : never,
+  ): string | null => {
+    if (person && typeof person === 'object' && person.branchId && typeof person.branchId === 'object') {
+      return person.branchId.name?.trim() || null;
+    }
+    return null;
+  };
+
+  const getAdminPersonDisplay = (
+    person?: AdminTicket['resolution'] extends infer R
+      ? R extends { resolvedBy?: infer B }
+        ? B
+        : never
+      : never,
+    fallbackBranchName?: string | null,
+  ): string => {
     if (person && typeof person === 'object') {
       const name = person.fullName?.trim();
       const roleText = person.role ? getRoleLabel(person.role) : '';
-      if (name && roleText) return `${name} — ${roleText}`;
-      if (name) return name;
-      if (roleText) return roleText;
+      const branchName = getPersonBranchName(person) || fallbackBranchName || null;
+      const branchSuffix = branchName ? ` (فرع ${branchName})` : '';
+      if (name && roleText) return `${name} — ${roleText}${branchSuffix}`;
+      if (name) return `${name}${branchSuffix}`;
+      if (roleText) return `${roleText}${branchSuffix}`;
     }
-    return 'المسؤول';
+    return fallbackBranchName ? `المسؤول (فرع ${fallbackBranchName})` : 'المسؤول';
   };
 
-  const getResolverDisplay = (resolution?: AdminTicket['resolution']): string => {
+  const getResolverDisplay = (
+    resolution?: AdminTicket['resolution'],
+    fallbackBranchName?: string | null,
+  ): string => {
     if (!resolution) return 'المسؤول';
     if (resolution.resolvedBy && typeof resolution.resolvedBy === 'object') {
-      return getAdminPersonDisplay(resolution.resolvedBy);
+      return getAdminPersonDisplay(resolution.resolvedBy, fallbackBranchName);
     }
     if (resolution.resolvedByRole) {
       return getRoleLabel(resolution.resolvedByRole);
     }
     return 'المسؤول';
+  };
+
+  const getShortAdminName = (
+    person?: AdminTicket['resolution'] extends infer R
+      ? R extends { resolvedBy?: infer B }
+        ? B
+        : never
+      : never,
+    fallbackBranchName?: string | null,
+  ): string => {
+    if (person && typeof person === 'object') {
+      const name = person.fullName?.trim();
+      const branchName = getPersonBranchName(person) || fallbackBranchName || null;
+      const branchSuffix = branchName ? ` (فرع ${branchName})` : '';
+      if (name) return `${name}${branchSuffix}`;
+      if (person.role) return `${getRoleLabel(person.role)}${branchSuffix}`;
+    }
+    return fallbackBranchName ? `المسؤول (فرع ${fallbackBranchName})` : 'المسؤول';
+  };
+
+  const getShortResolverName = (
+    resolution?: AdminTicket['resolution'],
+    fallbackBranchName?: string | null,
+  ): string => {
+    if (!resolution) return 'المسؤول';
+    if (resolution.resolvedBy && typeof resolution.resolvedBy === 'object') {
+      return getShortAdminName(resolution.resolvedBy, fallbackBranchName);
+    }
+    if (resolution.resolvedByRole) {
+      return getRoleLabel(resolution.resolvedByRole);
+    }
+    return 'المسؤول';
+  };
+
+  const renderPriorityInline = (priority: string) => {
+    switch (priority) {
+      case 'عاجلة':
+      case 'حرج':
+        return (
+          <>
+            أولوية{' '}
+            <span className="font-bold text-red-900 dark:text-red-500">عاجلة</span>
+          </>
+        );
+      case 'عالية':
+      case 'عاجل':
+        return (
+          <>
+            أولوية{' '}
+            <span className="font-semibold text-red-500 dark:text-red-300">عالية</span>
+          </>
+        );
+      case 'متوسطة':
+        return <>أولوية متوسطة</>;
+      default:
+        return <>أولوية منخفضة</>;
+    }
   };
 
   const getLatestReopenEntry = (t: AdminTicket) =>
@@ -413,9 +523,8 @@ export default function AdminDashboardPage() {
   ) => {
     if (isEscalated) {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
-          <ScaleIcon className="w-3.5 h-3.5 text-purple-700 dark:text-purple-300" />
-          <span>مصعدة لرئاسة الأكاديمية</span>
+        <span className="inline-flex items-center px-2.5 py-1 rounded-[6px] text-[12px] font-semibold bg-[#EEF2FF] text-[#3730A3] dark:bg-indigo-950/70 dark:text-indigo-200">
+          مصعدة لرئاسة الأكاديمية
         </span>
       );
     }
@@ -423,18 +532,15 @@ export default function AdminDashboardPage() {
     if (status === 'مُعاد فتحها') {
       return (
         <span
-          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border ${
+          className={`inline-flex items-center px-2.5 py-1 rounded-[6px] text-[12px] font-semibold ${
             isEscalatedToCentral
-              ? 'bg-rose-100 text-rose-900 dark:bg-rose-950/70 dark:text-rose-200 border-rose-400 dark:border-rose-700'
-              : 'bg-orange-100 text-orange-900 dark:bg-orange-950/70 dark:text-orange-200 border-orange-400 dark:border-orange-700'
+              ? 'bg-[#FEE2E2] text-[#991B1B] dark:bg-rose-950/70 dark:text-rose-200'
+              : 'bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200'
           }`}
         >
-          <span>⚠️</span>
-          <span>
-            {isEscalatedToCentral
-              ? `مُعاد فتحها (#${reopenCount || 2}) — تصعيد مركزي`
-              : `مُعاد فتحها (#${reopenCount || 1}) — تنبيه لعميد الفرع`}
-          </span>
+          {isEscalatedToCentral
+            ? `مُعاد فتحها (#${reopenCount || 2}) — مصعدة مركزياً لتكرار الفتح`
+            : `مُعاد فتحها (#${reopenCount || 1}) — تنبيه لعميد الفرع`}
         </span>
       );
     }
@@ -443,42 +549,68 @@ export default function AdminDashboardPage() {
       case 'قيد الانتظار':
       case 'مفتوحة':
         return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+          <span className="inline-flex items-center px-2.5 py-1 rounded-[6px] text-[12px] font-semibold bg-[#EFF6FF] text-[#1E40AF] dark:bg-blue-950/70 dark:text-blue-200">
             قيد الانتظار (بانتظار التوجيه)
           </span>
         );
       case 'قيد المعالجة':
         return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+          <span className="inline-flex items-center px-2.5 py-1 rounded-[6px] text-[12px] font-semibold bg-[#FEF9C3] text-[#854D0E] dark:bg-amber-950/60 dark:text-amber-200">
             قيد المعالجة والتنفيذ
           </span>
         );
       case 'تم الحل':
         return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+          <span className="inline-flex items-center px-2.5 py-1 rounded-[6px] text-[12px] font-semibold bg-[#ECFDF5] text-[#065F46] dark:bg-emerald-950/70 dark:text-emerald-200">
             تم الحل (بانتظار تأكيد الطالب)
           </span>
         );
       case 'مغلقة نهائياً':
         return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-teal-100 text-teal-900 dark:bg-teal-950/70 dark:text-teal-200 border border-teal-400 dark:border-teal-700">
-            ✓ مغلقة نهائياً
+          <span className="inline-flex items-center px-2.5 py-1 rounded-[6px] text-[12px] font-semibold bg-[#F0FDFA] text-[#115E59] dark:bg-teal-950/70 dark:text-teal-200">
+            مغلقة نهائياً
           </span>
         );
       case 'مرفوضة':
         return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
+          <span className="inline-flex items-center px-2.5 py-1 rounded-[6px] text-[12px] font-semibold bg-[#FFF1F2] text-[#9F1239] dark:bg-rose-950/70 dark:text-rose-200">
             مرفوضة
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+          <span className="inline-flex items-center px-2.5 py-1 rounded-[6px] text-[12px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
             {status}
           </span>
         );
     }
   };
+
+  const renderHeaderSortIcon = (active?: 'asc' | 'desc' | 'priority') => (
+    <svg
+      className="w-3 h-3 shrink-0 text-white/60"
+      viewBox="0 0 12 12"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M3.5 4.5L6 2L8.5 4.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={active === 'asc' ? 'text-white' : 'text-white/55'}
+      />
+      <path
+        d="M8.5 7.5L6 10L3.5 7.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={active === 'desc' || active === 'priority' ? 'text-white' : 'text-white/55'}
+      />
+    </svg>
+  );
 
   const getPriorityBadge = (priority: string) => {
     switch (priority) {
@@ -559,14 +691,13 @@ export default function AdminDashboardPage() {
     });
 
   // Render loading while verifying authentication
-  if (isAuthChecking) {
+  if (showAuthLoader) {
     return (
-      <div className="container mx-auto px-4 py-16 text-center max-w-lg">
-        <div className="inline-flex items-center justify-center mb-3">
-          <RefreshIcon className="w-8 h-8 text-[#c59b27] animate-spin" />
-        </div>
-        <p className="text-sm text-slate-500 font-semibold">جاري التحقق من هوية المستخدم...</p>
-      </div>
+      <SamsLoader
+        variant="fullpage"
+        label="جاري التحقق من هوية المستخدم..."
+        subLabel="بوابة الشكاوى الأكاديمية"
+      />
     );
   }
 
@@ -632,34 +763,36 @@ export default function AdminDashboardPage() {
 
       {/* Main Content Area */}
       <main className="container mx-auto max-w-[1600px] px-2 sm:px-4 mt-8">
-        {/* Metric summary counters */}
+        {/* Metric summary counters (database-wide within user's tenancy scope) */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-8">
           <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
-            <span className="text-xs text-slate-500 dark:text-slate-300 block font-medium">إجمالي الشكاوى بالنطاق</span>
-            <span className="text-2xl font-black text-[#0a2240] dark:text-white">{tickets.length}</span>
-          </div>
-          <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
-            <span className="text-xs text-blue-600 dark:text-blue-300 block font-medium">بانتظار التوجيه</span>
-            <span className="text-2xl font-black text-[#1e50a2] dark:text-white">
-              {tickets.filter((t) => t.status === 'قيد الانتظار' || t.status === 'مفتوحة').length}
+            <span className="text-xs text-slate-500 dark:text-slate-300 block font-bold">إجمالي الشكاوى بالنطاق</span>
+            <span className="text-2xl font-black text-[#0a2240] dark:text-white tabular-nums">
+              {scopedStats ? scopedStats.total : '—'}
             </span>
           </div>
           <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
-            <span className="text-xs text-amber-600 dark:text-amber-300 block font-medium">قيد المعالجة</span>
-            <span className="text-2xl font-black text-amber-600 dark:text-white">
-              {tickets.filter((t) => t.status === 'قيد المعالجة').length}
+            <span className="text-xs text-blue-600 dark:text-blue-300 block font-bold">بانتظار التوجيه</span>
+            <span className="text-2xl font-black text-[#1e50a2] dark:text-white tabular-nums">
+              {scopedStats ? scopedStats.open : '—'}
             </span>
           </div>
-          <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-orange-300 dark:border-orange-900/60 shadow-md shadow-orange-900/5 dark:shadow-none">
+          <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
+            <span className="text-xs text-amber-600 dark:text-amber-300 block font-bold">قيد المعالجة</span>
+            <span className="text-2xl font-black text-amber-600 dark:text-white tabular-nums">
+              {scopedStats ? scopedStats.inProgress : '—'}
+            </span>
+          </div>
+          <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-orange-300 dark:border-orange-900/60 shadow-md shadow-orange-950/5 dark:shadow-none">
             <span className="text-xs text-orange-700 dark:text-orange-300 block font-bold">مُعاد فتحها (تحذير)</span>
-            <span className="text-2xl font-black text-orange-600 dark:text-orange-300">
-              {tickets.filter((t) => t.status === 'مُعاد فتحها').length}
+            <span className="text-2xl font-black text-orange-600 dark:text-orange-300 tabular-nums">
+              {scopedStats ? scopedStats.reopened : '—'}
             </span>
           </div>
           <div className="p-4 rounded-xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
-            <span className="text-xs text-emerald-600 dark:text-emerald-300 block font-medium">تم الحل / مغلقة نهائياً</span>
-            <span className="text-2xl font-black text-emerald-600 dark:text-white">
-              {tickets.filter((t) => t.status === 'تم الحل' || t.status === 'مغلقة نهائياً').length}
+            <span className="text-xs text-emerald-600 dark:text-emerald-300 block font-bold">تم الحل / مغلقة نهائياً</span>
+            <span className="text-2xl font-black text-emerald-600 dark:text-white tabular-nums">
+              {scopedStats ? scopedStats.resolved : '—'}
             </span>
           </div>
         </div>
@@ -862,12 +995,13 @@ export default function AdminDashboardPage() {
         )}
 
         {/* Tickets List */}
-        {isLoading ? (
-          <div className="p-12 text-center text-slate-500 dark:text-slate-400">
-            <div className="inline-flex items-center justify-center mb-3">
-              <RefreshIcon className="w-6 h-6 text-[#c59b27] animate-spin" />
-            </div>
-            <p className="text-sm font-semibold">جاري تحميل شكاوى النطاق الإداري المخصص...</p>
+        {showTicketsLoader ? (
+          <div className="rounded-xl bg-white dark:bg-[#0c1c30] border border-[#E2E8F0] dark:border-slate-800">
+            <SamsLoader
+              variant="inline"
+              label="جاري تحميل البيانات..."
+              subLabel="بوابة الشكاوى الأكاديمية"
+            />
           </div>
         ) : filteredTickets.length === 0 ? (
           <div className="p-16 text-center rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none">
@@ -882,39 +1016,103 @@ export default function AdminDashboardPage() {
             </p>
           </div>
         ) : viewMode === 'table' ? (
-          /* Compact Triage Table */
-          <div className="rounded-2xl bg-white dark:bg-[#0c1c30] border border-slate-300 dark:border-slate-800 shadow-md shadow-slate-900/5 dark:shadow-none overflow-hidden">
+          /* Institutional Academic Enterprise Complaints Table */
+          <div className="rounded-xl bg-white dark:bg-[#0c1c30] border border-[#E2E8F0] dark:border-slate-800 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-right text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 font-bold">
+              <table className="w-full text-right text-[13px] border-collapse">
+                <thead className="bg-[#0F2942] text-white">
                   <tr>
                     {canDispatch && (
-                      <th scope="col" className="py-3.5 px-3 text-center whitespace-nowrap w-10">
-                        <input
-                          type="checkbox"
-                          checked={filteredTickets.length > 0 && selectedTicketIds.length === filteredTickets.length}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedTicketIds(filteredTickets.map((t) => t._id));
-                            } else {
-                              setSelectedTicketIds([]);
+                      <th scope="col" className="py-3.5 px-3.5 text-center whitespace-nowrap w-11">
+                        <label className="relative inline-flex items-center justify-center cursor-pointer align-middle">
+                          <input
+                            type="checkbox"
+                            checked={
+                              filteredTickets.length > 0 &&
+                              selectedTicketIds.length === filteredTickets.length
                             }
-                          }}
-                          className="w-4 h-4 rounded text-[#1e50a2] focus:ring-[#c59b27] cursor-pointer"
-                          title="تحديد الكل"
-                        />
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedTicketIds(filteredTickets.map((t) => t._id));
+                              } else {
+                                setSelectedTicketIds([]);
+                              }
+                            }}
+                            className="peer appearance-none w-4 h-4 rounded-[4px] border border-white/85 bg-transparent checked:bg-white checked:border-white focus:outline-none focus:ring-2 focus:ring-white/40 transition-colors cursor-pointer"
+                            aria-label="تحديد جميع الشكاوى"
+                            title="تحديد الكل"
+                          />
+                          <svg
+                            className="pointer-events-none absolute w-3 h-3 text-[#0F2942] opacity-0 peer-checked:opacity-100 transition-opacity"
+                            viewBox="0 0 12 12"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M2.5 6.2L5 8.7L9.5 3.5" />
+                          </svg>
+                        </label>
                       </th>
                     )}
-                    <th scope="col" className="py-3.5 px-4 whitespace-nowrap">رقم الشكوى</th>
-                    <th scope="col" className="py-3.5 px-3 whitespace-nowrap">التاريخ / الانتظار</th>
-                    <th scope="col" className="py-3.5 px-4">التصنيف</th>
-                    <th scope="col" className="py-3.5 px-4 whitespace-nowrap">توصية الذكاء الاصطناعي</th>
-                    <th scope="col" className="py-3.5 px-3 whitespace-nowrap">الجهة المعتمدة</th>
-                    <th scope="col" className="py-3.5 px-3 whitespace-nowrap">الحالة والأولوية</th>
-                    <th scope="col" className="py-3.5 px-4 text-center whitespace-nowrap">الإجراء السريع</th>
+                    <th scope="col" className="py-3.5 px-4 whitespace-nowrap text-[12px] font-semibold text-white">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>رقم الشكوى</span>
+                        {renderHeaderSortIcon()}
+                      </span>
+                    </th>
+                    <th scope="col" className="py-3.5 px-3.5 whitespace-nowrap text-[12px] font-semibold text-white">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextSort = sortBy === 'oldest' ? 'newest' : 'oldest';
+                          resetPaginationBeforeFilter();
+                          setSortBy(nextSort);
+                        }}
+                        className="inline-flex items-center gap-1.5 text-white hover:text-white/85 transition-colors cursor-pointer"
+                        title="ترتيب حسب التاريخ"
+                      >
+                        <span>التاريخ / الانتظار</span>
+                        {renderHeaderSortIcon(sortBy === 'oldest' ? 'asc' : sortBy === 'newest' ? 'desc' : undefined)}
+                      </button>
+                    </th>
+                    <th scope="col" className="py-3.5 px-4 whitespace-nowrap text-[12px] font-semibold text-white">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>التصنيف</span>
+                        {renderHeaderSortIcon()}
+                      </span>
+                    </th>
+                    <th scope="col" className="py-3.5 px-4 whitespace-nowrap text-[12px] font-semibold text-white">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>توصية الذكاء الاصطناعي</span>
+                        {renderHeaderSortIcon()}
+                      </span>
+                    </th>
+                    <th scope="col" className="py-3.5 px-3.5 whitespace-nowrap text-[12px] font-semibold text-white">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>الجهة المعتمدة</span>
+                        {renderHeaderSortIcon()}
+                      </span>
+                    </th>
+                    <th scope="col" className="py-3.5 px-4 whitespace-nowrap text-[12px] font-semibold text-white">
+                      <button
+                        type="button"
+                        onClick={() => setSortBy(sortBy === 'priority' ? 'newest' : 'priority')}
+                        className="inline-flex items-center gap-1.5 text-white hover:text-white/85 transition-colors cursor-pointer"
+                        title="ترتيب حسب الأولوية"
+                      >
+                        <span>الحالة والأولوية</span>
+                        {renderHeaderSortIcon(sortBy === 'priority' ? 'priority' : undefined)}
+                      </button>
+                    </th>
+                    <th scope="col" className="py-3.5 px-4 text-center whitespace-nowrap text-[12px] font-semibold text-white">
+                      الإجراء السريع
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-slate-800 bg-white dark:bg-[#0c1c30]">
                   {filteredTickets.map((ticket) => {
                     const isSelected = drawerTicket?._id === ticket._id;
                     const isChecked = selectedTicketIds.includes(ticket._id);
@@ -925,173 +1123,210 @@ export default function AdminDashboardPage() {
                     const latestReopen = getLatestReopenEntry(ticket);
                     const isReopened = ticket.status === 'مُعاد فتحها';
 
+                    const primaryMetaParts: string[] = [];
+                    let deanMetaLine: string | null = null;
+                    if (isReopened && latestReopen) {
+                      primaryMetaParts.push(
+                        `الإغلاق السابق: ${getShortAdminName(
+                          latestReopen.previousResolvedBy || ticket.resolution?.resolvedBy,
+                          ticketBranch?.name,
+                        )}`,
+                      );
+                      if (!ticketEscCentral && ticket.branchDean?.fullName) {
+                        deanMetaLine = `عميد الفرع: ${getShortAdminName(ticket.branchDean, ticketBranch?.name)}`;
+                      }
+                    } else if (
+                      (ticket.status === 'تم الحل' ||
+                        ticket.status === 'مغلقة نهائياً' ||
+                        ticket.status === 'مرفوضة') &&
+                      ticket.resolution?.justification
+                    ) {
+                      primaryMetaParts.push(
+                        `التأكيد: ${getShortResolverName(ticket.resolution, ticketBranch?.name)}`,
+                      );
+                      if (
+                        ticket.status === 'مغلقة نهائياً' &&
+                        typeof ticket.resolution?.studentRating === 'number'
+                      ) {
+                        primaryMetaParts.push(`التقييم: ${ticket.resolution.studentRating}/5`);
+                      }
+                    }
+
+                    const showResolveAction = canResolveTicket(ticket);
+                    const showDispatchAction = canDispatchTicket(ticket);
+
                     return (
                       <tr
                         key={ticket._id}
                         onClick={() => setDrawerTicket(ticket)}
-                        className={`transition-colors cursor-pointer group hover:bg-amber-50/40 dark:hover:bg-slate-800/50 ${
-                          isSelected ? 'bg-amber-50/60 dark:bg-slate-800/70 ring-1 ring-[#c59b27]/40' : ''
-                        } ${isChecked ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''} ${
-                          isReopened ? 'bg-orange-50/40 dark:bg-orange-950/20' : ''
+                        className={`transition-colors cursor-pointer bg-white dark:bg-[#0c1c30] hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40 ${
+                          isSelected || isChecked ? 'bg-[#F8FAFC] dark:bg-slate-800/50' : ''
                         }`}
                       >
                         {/* Bulk selection checkbox */}
                         {canDispatch && (
-                          <td className="py-3.5 px-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelectedTicketIds((prev) => [...prev, ticket._id]);
-                                } else {
-                                  setSelectedTicketIds((prev) => prev.filter((id) => id !== ticket._id));
-                                }
-                              }}
-                              className="w-4 h-4 rounded text-[#1e50a2] focus:ring-[#c59b27] cursor-pointer"
-                            />
+                          <td
+                            className="py-4 px-3.5 text-center whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <label className="relative inline-flex items-center justify-center cursor-pointer align-middle">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedTicketIds((prev) => [...prev, ticket._id]);
+                                  } else {
+                                    setSelectedTicketIds((prev) =>
+                                      prev.filter((id) => id !== ticket._id),
+                                    );
+                                  }
+                                }}
+                                aria-label={`تحديد الشكوى ${ticket.ticketNumber || ticket._id}`}
+                                className="peer appearance-none w-4 h-4 rounded-[4px] border border-[#CBD5E1] dark:border-slate-600 bg-white dark:bg-slate-900 checked:bg-[#0F2942] checked:border-[#0F2942] focus:outline-none focus:ring-2 focus:ring-[#0F2942]/25 transition-colors cursor-pointer"
+                              />
+                              <svg
+                                className="pointer-events-none absolute w-3 h-3 text-white opacity-0 peer-checked:opacity-100 transition-opacity"
+                                viewBox="0 0 12 12"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M2.5 6.2L5 8.7L9.5 3.5" />
+                              </svg>
+                            </label>
                           </td>
                         )}
 
                         {/* Ticket Number */}
-                        <td className="py-3.5 px-4 whitespace-nowrap font-mono font-bold text-[#0a2240] dark:text-[#c59b27]">
+                        <td className="py-4 px-4 whitespace-nowrap font-mono text-[13px] font-semibold text-[#0F2942] dark:text-slate-100">
                           #{ticket.ticketNumber || ticket._id.slice(-6)}
                         </td>
 
                         {/* Waiting time / date */}
-                        <td className="py-3.5 px-3 whitespace-nowrap text-slate-500 dark:text-slate-400">
-                          <div className="font-semibold text-slate-700 dark:text-slate-300">
+                        <td className="py-4 px-3.5 whitespace-nowrap">
+                          <div className="text-[13px] font-medium text-[#0F172A] dark:text-slate-200">
                             {formatRelativeTime(ticket.createdAt)}
                           </div>
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[12px] text-[#64748B] dark:text-slate-400 mt-0.5">
                             {new Date(ticket.createdAt).toLocaleDateString('ar-EG')}
                           </div>
                         </td>
 
-                        {/* Category & Title */}
-                        <td className="py-3.5 px-4 lg:max-w-lg xl:max-w-xl">
-                          <div className="flex items-center gap-1.5 mb-0.5">
-                            <span className="text-[11px] font-bold text-[#c59b27]">
-                              {ticket.category}
-                            </span>
-                          </div>
-                        
+                        {/* Category */}
+                        <td className="py-4 px-4 whitespace-nowrap">
+                          <span className="text-[13px] font-medium text-[#334155] dark:text-slate-200">
+                            {ticket.category}
+                          </span>
                         </td>
 
                         {/* AI Recommendation */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td className="py-4 px-4 whitespace-nowrap">
                           {ticket.aiAnalysis?.recommendedBranch ? (
-                            <div className="inline-flex flex-col gap-0.5">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border border-amber-300/60 dark:border-amber-800/60 shadow-xs">
-                                <CompassIcon className="w-3.5 h-3.5 text-[#c59b27] shrink-0" />
-                                <span>
-                                  {ticket.aiAnalysis.recommendedBranch}
-                                  {ticket.aiAnalysis.recommendedDepartment ? ` - ${ticket.aiAnalysis.recommendedDepartment}` : ''}
-                                </span>
-                              </span>
+                            <div>
+                              <div className="text-[13px] font-semibold text-[#0F172A] dark:text-slate-100">
+                                {ticket.aiAnalysis.recommendedBranch}
+                                {ticket.aiAnalysis.recommendedDepartment
+                                  ? ` - ${ticket.aiAnalysis.recommendedDepartment}`
+                                  : ''}
+                              </div>
                               {typeof ticket.aiAnalysis.confidence === 'number' && (
-                                <span className="text-[10px] text-slate-400 pr-1">
-                                  درجة الثقة: {Math.round(ticket.aiAnalysis.confidence * 100)}%
-                                </span>
+                                <div className="text-[12px] text-[#64748B] dark:text-slate-400 mt-0.5">
+                                  نسبة المطابقة: {Math.round(ticket.aiAnalysis.confidence * 100)}%
+                                </div>
                               )}
                             </div>
                           ) : (
-                            <span className="text-slate-400 text-xs italic">قيد التحليل الآلي</span>
+                            <span className="text-[12px] text-[#64748B] dark:text-slate-400">
+                              قيد التحليل الآلي
+                            </span>
                           )}
                         </td>
 
                         {/* Assigned Destination */}
-                        <td className="py-3.5 px-3 whitespace-nowrap">
+                        <td className="py-4 px-3.5 whitespace-nowrap">
                           {ticketBranch ? (
-                            <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                              <div>{ticketBranch.name}</div>
+                            <div>
+                              <div className="text-[13px] font-semibold text-[#0F172A] dark:text-slate-100">
+                                {ticketBranch.name}
+                              </div>
                               {ticketDept && (
-                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                <div className="text-[12px] text-[#64748B] dark:text-slate-400 mt-0.5">
                                   {ticketDept.name}
                                 </div>
                               )}
                             </div>
                           ) : ticket.status === 'تم الحل' || ticket.status === 'مغلقة نهائياً' ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/50">
+                            <span className="text-[12px] font-medium text-[#334155] dark:text-slate-300">
                               معالجة مركزية مكتملة
                             </span>
                           ) : ticket.status === 'مرفوضة' ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200/50">
+                            <span className="text-[12px] font-medium text-[#334155] dark:text-slate-300">
                               قرار إداري مركزي
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200/50">
+                            <span className="text-[12px] text-[#64748B] dark:text-slate-400">
                               بانتظار التوجيه
                             </span>
                           )}
                         </td>
 
                         {/* Status & Priority */}
-                        <td className="py-3.5 px-3 whitespace-nowrap">
-                          <div className="flex flex-col gap-1 items-start">
+                        <td className="py-4 px-4 whitespace-nowrap">
+                          <div className="flex flex-col gap-1.5 items-start">
                             {getStatusBadge(
                               ticket.status,
                               ticketEscPresident,
                               ticketEscCentral,
                               ticket.reopenCount,
                             )}
-                            {getPriorityBadge(ticket.priority)}
-                            {isReopened && latestReopen && (
-                              <span className="text-[11px] font-bold text-orange-800 dark:text-orange-300 bg-orange-100/80 dark:bg-orange-950/60 px-2 py-0.5 rounded border border-orange-300 dark:border-orange-800">
-                                الإغلاق السابق:{' '}
-                                {getAdminPersonDisplay(
-                                  latestReopen.previousResolvedBy || ticket.resolution?.resolvedBy,
-                                )}
+                            <div className="flex flex-col gap-0.5 text-[12px] text-[#64748B] dark:text-slate-400 font-normal">
+                              <span>
+                                {renderPriorityInline(ticket.priority)}
+                                {primaryMetaParts.length > 0
+                                  ? ` • ${primaryMetaParts.join(' • ')}`
+                                  : ''}
                               </span>
-                            )}
-                            {(ticket.status === 'تم الحل' ||
-                              ticket.status === 'مغلقة نهائياً' ||
-                              ticket.status === 'مرفوضة') &&
-                              ticket.resolution?.justification && (
-                                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                                  تأكيد: {getResolverDisplay(ticket.resolution)}
-                                </span>
-                              )}
-                            {ticket.status === 'مغلقة نهائياً' &&
-                              typeof ticket.resolution?.studentRating === 'number' && (
-                                <span className="text-[11px] font-bold text-[#a47f1c] dark:text-[#dfb136]">
-                                  تقييم الطالب: {'★'.repeat(ticket.resolution.studentRating)} (
-                                  {ticket.resolution.studentRating}/5)
-                                </span>
-                              )}
+                              {deanMetaLine && <span>• {deanMetaLine}</span>}
+                            </div>
                           </div>
                         </td>
 
                         {/* Quick Actions */}
-                        <td className="py-3.5 px-4 whitespace-nowrap text-center">
-                          <div className="inline-flex items-center gap-1.5">
-                            {canDispatchTicket(ticket) && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDispatchTicketTarget(ticket);
-                                }}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-[#0a2240] hover:bg-[#12335c] rounded-lg shadow-xs border border-[#c59b27]/30 transition-all cursor-pointer"
-                                title="توجيه أو تصعيد الشكوى فوراً"
-                              >
-                                <CompassIcon className="w-3 h-3 text-[#dfb136]" />
-                                <span>{isReopened ? 'إعادة توجيه' : 'توجيه'}</span>
-                              </button>
-                            )}
-
-                            {canResolveTicket(ticket) && (
+                        <td className="py-4 px-4 whitespace-nowrap text-center">
+                          <div className="inline-flex items-center gap-2">
+                            {showResolveAction && (
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setResolveTicketTarget(ticket);
                                 }}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs transition-all cursor-pointer"
+                                className="px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#0F2942] hover:bg-[#173B5E] dark:bg-[#1E4068] dark:hover:bg-[#275182] rounded-[6px] transition-colors cursor-pointer"
                                 title="البت الإداري في الشكوى"
                               >
-                                <ScaleIcon className="w-3 h-3" />
-                                <span>بت إداري</span>
+                                بت إداري
+                              </button>
+                            )}
+
+                            {showDispatchAction && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDispatchTicketTarget(ticket);
+                                }}
+                                className={
+                                  !isReopened && !showResolveAction
+                                    ? 'px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#0F2942] hover:bg-[#173B5E] dark:bg-[#1E4068] dark:hover:bg-[#275182] rounded-[6px] transition-colors cursor-pointer'
+                                    : 'px-3 py-1.5 text-[12px] font-medium text-[#334155] dark:text-slate-200 bg-white dark:bg-transparent hover:bg-[#F8FAFC] dark:hover:bg-slate-800 border border-[#CBD5E1] dark:border-slate-600 rounded-[6px] transition-colors cursor-pointer'
+                                }
+                                title="توجيه أو تصعيد الشكوى"
+                              >
+                                {isReopened ? 'إعادة توجيه' : 'توجيه'}
                               </button>
                             )}
 
@@ -1101,8 +1336,8 @@ export default function AdminDashboardPage() {
                                 e.stopPropagation();
                                 setDrawerTicket(ticket);
                               }}
-                              className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg transition-all cursor-pointer"
-                              title="معاينة الشكوى في اللوحة الجانبية"
+                              className="px-3 py-1.5 text-[12px] font-medium text-[#334155] dark:text-slate-200 bg-white dark:bg-transparent hover:bg-[#F8FAFC] dark:hover:bg-slate-800 border border-[#CBD5E1] dark:border-slate-600 rounded-[6px] transition-colors cursor-pointer"
+                              title="معاينة تفاصيل الشكوى"
                             >
                               معاينة
                             </button>
@@ -1182,13 +1417,14 @@ export default function AdminDashboardPage() {
                       <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
                         <span>
                           {cardEscCentral
-                            ? `🚨 تصعيد تلقائي للإدارة المركزية — إعادة الفتح #${cardLatestReopen.reopenNumber} (الحد الأقصى)`
-                            : `⚠️ تحذير لعميد الفرع — أُعيد فتح الشكوى (المرة #${cardLatestReopen.reopenNumber})`}
+                            ? `مصعدة مركزياً لتكرار الفتح — إعادة الفتح #${cardLatestReopen.reopenNumber} (الحد الأقصى)`
+                            : `تنبيه لعميد الفرع${ticket.branchDean?.fullName ? `: ${getShortAdminName(ticket.branchDean, cardBranch?.name)}` : ''} — إعادة الفتح #${cardLatestReopen.reopenNumber}`}
                         </span>
                         <span className="bg-white/80 dark:bg-slate-900/70 px-2.5 py-0.5 rounded-lg border border-current/20">
                           الموظف الذي أغلقها سابقاً:{' '}
                           {getAdminPersonDisplay(
                             cardLatestReopen.previousResolvedBy || ticket.resolution?.resolvedBy,
+                            cardBranch?.name,
                           )}
                         </span>
                       </div>
@@ -1249,7 +1485,7 @@ export default function AdminDashboardPage() {
                       {ticket.resolution?.justification && (
                         <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs space-y-1">
                           <span className="font-bold text-emerald-800 dark:text-emerald-300 block">
-                            حيثيات البت الإداري — تأكيد ({getResolverDisplay(ticket.resolution)}):
+                            حيثيات البت الإداري — تأكيد ({getResolverDisplay(ticket.resolution, cardBranch?.name)}):
                           </span>
                           <p className="text-emerald-900 dark:text-emerald-200 leading-relaxed">
                             {ticket.resolution.justification}
@@ -1548,8 +1784,8 @@ export default function AdminDashboardPage() {
                         <div className="p-4 rounded-xl bg-orange-50 dark:bg-orange-950 border border-orange-300 dark:border-orange-800 shadow-xs text-xs space-y-2">
                           <div className="font-bold text-orange-900 dark:text-orange-200">
                             {isTicketEscalatedToCentralHead(drawerTicket)
-                              ? `🚨 تصعيد تلقائي للإدارة المركزية — سجل إعادة الفتح (${drawerTicket.reopenCount || drawerTicket.reopenHistory.length}/2)`
-                              : `⚠️ تنبيه لعميد الفرع — سجل إعادة الفتح (${drawerTicket.reopenCount || drawerTicket.reopenHistory.length}/2)`}
+                              ? `مصعدة مركزياً لتكرار الفتح — سجل إعادة الفتح (${drawerTicket.reopenCount || drawerTicket.reopenHistory.length}/2)`
+                              : `تنبيه لعميد الفرع${drawerTicket.branchDean?.fullName ? `: ${getShortAdminName(drawerTicket.branchDean, modalBranch?.name)}` : ''} — سجل إعادة الفتح (${drawerTicket.reopenCount || drawerTicket.reopenHistory.length}/2)`}
                           </div>
                           <div className="space-y-2">
                             {drawerTicket.reopenHistory.map((entry) => (
@@ -1560,7 +1796,7 @@ export default function AdminDashboardPage() {
                                 <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-orange-800 dark:text-orange-300">
                                   <span>
                                     إعادة الفتح #{entry.reopenNumber} — أُغلقت سابقاً بواسطة:{' '}
-                                    {getAdminPersonDisplay(entry.previousResolvedBy)}
+                                    {getAdminPersonDisplay(entry.previousResolvedBy, modalBranch?.name)}
                                   </span>
                                   <span className="text-[10px] font-normal text-slate-500">
                                     {new Date(entry.reopenedAt).toLocaleString('ar-EG')}
@@ -1579,7 +1815,7 @@ export default function AdminDashboardPage() {
                       {drawerTicket.resolution?.justification && (
                         <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800 shadow-xs text-xs space-y-1.5">
                           <span className="font-bold text-emerald-800 dark:text-emerald-300 block">
-                            حيثيات البت الإداري — تأكيد ({getResolverDisplay(drawerTicket.resolution)}):
+                            حيثيات البت الإداري — تأكيد ({getResolverDisplay(drawerTicket.resolution, modalBranch?.name)}):
                           </span>
                           <p className="text-emerald-900 dark:text-emerald-100 leading-relaxed">
                             {drawerTicket.resolution.justification}
@@ -1669,28 +1905,41 @@ export default function AdminDashboardPage() {
                         </div>
                       </div>
 
-                      {/* Assigned Destination */}
-                      <div className="p-4 rounded-xl bg-white dark:bg-[#0a192c] border border-slate-200 dark:border-slate-700 shadow-xs">
-                        <span className="text-xs text-[#0a2240] dark:text-[#dfb136] block mb-1 font-bold">
-                          جهة الاختصاص المعتمدة:
-                        </span>
-                        {modalBranch ? (
-                          <div className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                            {modalBranch.name}
-                            {modalDepartment && ` - ${modalDepartment.name}`}
+                      {/* Assigned Destination & Branch Dean */}
+                      <div className="p-4 rounded-xl bg-white dark:bg-[#0a192c] border border-slate-200 dark:border-slate-700 shadow-xs space-y-2.5">
+                        <div>
+                          <span className="text-xs text-[#0a2240] dark:text-[#dfb136] block mb-1 font-bold">
+                            جهة الاختصاص المعتمدة:
+                          </span>
+                          {modalBranch ? (
+                            <div className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                              {modalBranch.name}
+                              {modalDepartment && ` - ${modalDepartment.name}`}
+                            </div>
+                          ) : drawerTicket.status === 'تم الحل' || drawerTicket.status === 'مغلقة نهائياً' ? (
+                            <span className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
+                              معالجة مركزية مكتملة
+                            </span>
+                          ) : drawerTicket.status === 'مرفوضة' ? (
+                            <span className="text-xs text-rose-700 dark:text-rose-400 font-semibold">
+                              قرار إداري مركزي
+                            </span>
+                          ) : (
+                            <span className="text-xs text-amber-700 dark:text-amber-400 font-semibold italic">
+                              في انتظار التوجيه المركزي
+                            </span>
+                          )}
+                        </div>
+
+                        {drawerTicket.branchDean?.fullName && (
+                          <div className="pt-2 border-t border-slate-200 dark:border-slate-700 text-xs">
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">
+                              عميد الفرع المسؤول:
+                            </span>
+                            <span className="font-bold text-[#0F2942] dark:text-slate-100">
+                              {getShortAdminName(drawerTicket.branchDean, modalBranch?.name)}
+                            </span>
                           </div>
-                        ) : drawerTicket.status === 'تم الحل' || drawerTicket.status === 'مغلقة نهائياً' ? (
-                          <span className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
-                            معالجة مركزية مكتملة
-                          </span>
-                        ) : drawerTicket.status === 'مرفوضة' ? (
-                          <span className="text-xs text-rose-700 dark:text-rose-400 font-semibold">
-                            قرار إداري مركزي
-                          </span>
-                        ) : (
-                          <span className="text-xs text-amber-700 dark:text-amber-400 font-semibold italic">
-                            في انتظار التوجيه المركزي
-                          </span>
                         )}
                       </div>
 

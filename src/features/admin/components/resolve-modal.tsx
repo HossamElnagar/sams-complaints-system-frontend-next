@@ -91,15 +91,22 @@ export function ResolveModal({
         {/* Reopen Context Warning if reopened */}
         {ticket.reopenHistory && ticket.reopenHistory.length > 0 && (() => {
           const latestReopen = ticket.reopenHistory[ticket.reopenHistory.length - 1];
-          const prevResolverName =
+          const prevResolverObj =
             latestReopen.previousResolvedBy && typeof latestReopen.previousResolvedBy === 'object'
-              ? latestReopen.previousResolvedBy.fullName
+              ? latestReopen.previousResolvedBy
               : null;
+          const prevBranchName =
+            prevResolverObj?.branchId && typeof prevResolverObj.branchId === 'object'
+              ? prevResolverObj.branchId.name
+              : ticket.routing?.assignedBranchId?.name || ticket.assignedBranch?.name || null;
+          const prevResolverLabel = prevResolverObj?.fullName
+            ? `${prevResolverObj.fullName}${prevBranchName ? ` (فرع ${prevBranchName})` : ''}`
+            : null;
           return (
             <div className="mt-3 p-3.5 rounded-xl bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-800 text-xs space-y-1">
               <div className="font-bold text-orange-900 dark:text-orange-200">
-                ⚠️ تنبيه: شكوى مُعاد فتحها (المرة #{latestReopen.reopenNumber})
-                {prevResolverName ? ` — الإغلاق السابق: ${prevResolverName}` : ''}
+                تنبيه: شكوى مُعاد فتحها (المرة #{latestReopen.reopenNumber})
+                {prevResolverLabel ? ` — الإغلاق السابق: ${prevResolverLabel}` : ''}
               </div>
               <p className="text-orange-800 dark:text-orange-300 leading-relaxed">
                 سبب اعتراض الطالب: {latestReopen.reason}

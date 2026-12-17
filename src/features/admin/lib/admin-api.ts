@@ -45,6 +45,11 @@ export interface ResolvedByAdmin {
   fullName?: string;
   email?: string;
   role?: string;
+  branchId?: {
+    _id?: string;
+    name?: string;
+    code?: string;
+  } | string | null;
 }
 
 export interface ReopenHistoryEntry {
@@ -112,6 +117,7 @@ export interface AdminTicket {
   } | null;
   reopenCount?: number;
   reopenHistory?: ReopenHistoryEntry[];
+  branchDean?: ResolvedByAdmin | null;
   aiAnalysis?: {
     summary?: string;
     recommendedBranch?: string;
@@ -138,6 +144,31 @@ export interface PaginatedTicketResponse{
   nextCursor: string | null;
   hasMore: boolean;
   limit: number;
+}
+
+export interface ScopedTicketStats {
+  total: number;
+  open: number;
+  inProgress: number;
+  reopened: number;
+  resolved: number;
+  rejected: number;
+}
+
+export async function fetchScopedTicketStats(token: string): Promise<ScopedTicketStats> {
+  const res = await fetch(`${API_BASE_URL}/tickets/admin/scoped-stats`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    cache: 'no-store',
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || 'فشل تحميل إحصائيات الشكاوى');
+  }
+  return data;
 }
 
 
