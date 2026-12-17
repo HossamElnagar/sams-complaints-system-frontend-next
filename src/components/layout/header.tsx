@@ -3,9 +3,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import {
   BarChartIcon,
+  BuildingIcon,
   ScaleIcon,
   UserIcon,
   ShieldCheckIcon,
@@ -18,6 +19,7 @@ import { ChangePasswordModal } from '@/features/admin/components/change-password
 
 export function Header() {
   const router = useRouter();
+  const pathname = usePathname();
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
@@ -101,7 +103,13 @@ export function Header() {
           </Link>
 
           {/* Navigation Links */}
-          <nav className="hidden md:flex items-center gap-6 font-medium text-slate-700 dark:text-slate-200">
+          <nav
+            className={
+              adminUser
+                ? 'hidden md:flex items-stretch h-full gap-2 m-0 font-bold'
+                : 'hidden md:flex items-center gap-6 font-medium text-slate-700 dark:text-slate-200'
+            }
+          >
             {!adminUser ? (
               <>
                 <Link href="/" className="hover:text-[#c59b27] transition-colors">
@@ -119,28 +127,62 @@ export function Header() {
                 {adminUser?.role !== 'SUPER_ADMIN' && adminUser?.role !== 'SuperAdmin' && (
                   <Link
                     href="/admin/dashboard"
-                    className="inline-flex items-center gap-1.5 font-bold text-[#c59b27] hover:underline"
+                    data-active={
+                      pathname === '/admin/dashboard' || pathname?.startsWith('/admin/dashboard/')
+                        ? 'true'
+                        : undefined
+                    }
+                    className="sams-portal-nav-link inline-flex items-center justify-center gap-2 px-5 text-[13px] font-bold whitespace-nowrap"
                   >
-                    <BarChartIcon className="w-4 h-4" />
+                    <BarChartIcon filled className="w-4 h-4 shrink-0" />
                     <span>لوحة التحكم</span>
                   </Link>
                 )}
                 {(adminUser?.role === 'SUPER_ADMIN' || adminUser?.role === 'SuperAdmin') && (
                   <Link
                     href="/admin/system"
-                    className="inline-flex items-center gap-1.5 font-bold text-amber-600 dark:text-[#c59b27] hover:underline"
+                    data-active={
+                      pathname === '/admin/system' || pathname?.startsWith('/admin/system/')
+                        ? 'true'
+                        : undefined
+                    }
+                    className="sams-portal-nav-link inline-flex items-center justify-center gap-2 px-5 text-[13px] font-bold whitespace-nowrap"
                   >
-                    <ShieldCheckIcon className="w-4 h-4" />
+                    <ShieldCheckIcon filled className="w-4 h-4 shrink-0" />
                     <span>إدارة المنظومة والكوادر</span>
+                  </Link>
+                )}
+                {(adminUser?.role === 'BRANCH_DEAN' || adminUser?.role === 'BranchComplaintsStaff') && (
+                  <Link
+                    href="/admin/branch-scorecard"
+                    data-active={
+                      pathname === '/admin/branch-scorecard' ||
+                      pathname?.startsWith('/admin/branch-scorecard/')
+                        ? 'true'
+                        : undefined
+                    }
+                    className="sams-portal-nav-link inline-flex items-center justify-center gap-2 px-5 text-[13px] font-bold whitespace-nowrap"
+                  >
+                    <BuildingIcon filled className="w-4 h-4 shrink-0" />
+                    <span>مؤشرات فرعي</span>
                   </Link>
                 )}
                 {(adminUser?.role === 'AcademyPresident' || adminUser?.role === 'ACADEMY_PRESIDENT' || adminUser?.role === 'CentralComplaintsHead' || adminUser?.role === 'CENTRAL_COMPLAINTS_HEAD') && (
                   <Link
                     href="/admin/president"
-                    className="inline-flex items-center gap-1.5 font-bold text-purple-600 dark:text-purple-400 hover:underline"
+                    data-active={
+                      pathname === '/admin/president' || pathname?.startsWith('/admin/president/')
+                        ? 'true'
+                        : undefined
+                    }
+                    className="sams-portal-nav-link inline-flex items-center justify-center gap-2 px-5 text-[13px] font-bold whitespace-nowrap"
                   >
-                    <ScaleIcon className="w-4 h-4" />
-                    <span>بوابة الرئاسة (BI)</span>
+                    <ScaleIcon filled className="w-4 h-4 shrink-0" />
+                    <span>
+                      {adminUser?.role === 'AcademyPresident' || adminUser?.role === 'ACADEMY_PRESIDENT'
+                        ? 'بوابة الرئاسة (BI)'
+                        : 'إحصائيات الأداء (BI)'}
+                    </span>
                   </Link>
                 )}
               </>

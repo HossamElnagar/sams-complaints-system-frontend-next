@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 export interface IconProps extends React.SVGProps<SVGSVGElement> {
   readonly className?: string;
+  readonly filled?: boolean;
 }
 
 /**
@@ -60,7 +61,7 @@ export function CompassIcon({ className = 'w-5 h-5', ...props }: Readonly<IconPr
  * ⚖️ Scale of Justice / Presidential Resolution & Governance Icon
  * Replaces informal emojis with a balanced scale of justice for sovereign decisions.
  */
-export function ScaleIcon({ className = 'w-5 h-5', ...props }: Readonly<IconProps>) {
+export function ScaleIcon({ className = 'w-5 h-5', filled = false, ...props }: Readonly<IconProps>) {
   return (
     <svg
       className={className}
@@ -73,8 +74,14 @@ export function ScaleIcon({ className = 'w-5 h-5', ...props }: Readonly<IconProp
       aria-hidden="true"
       {...props}
     >
-      <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
-      <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+      <path
+        d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"
+        fill={filled ? 'currentColor' : 'none'}
+      />
+      <path
+        d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"
+        fill={filled ? 'currentColor' : 'none'}
+      />
       <path d="M7 21h10" />
       <path d="M12 3v18" />
       <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />
@@ -86,7 +93,9 @@ export function ScaleIcon({ className = 'w-5 h-5', ...props }: Readonly<IconProp
  * 🛡️ ShieldCheck / Academic Integrity & Encrypted Tracking Icon
  * Replaces yellow lock emoji with an institutional integrity badge.
  */
-export function ShieldCheckIcon({ className = 'w-5 h-5', ...props }: Readonly<IconProps>) {
+export function ShieldCheckIcon({ className = 'w-5 h-5', filled = false, ...props }: Readonly<IconProps>) {
+  const maskId = useId();
+
   return (
     <svg
       className={className}
@@ -99,8 +108,34 @@ export function ShieldCheckIcon({ className = 'w-5 h-5', ...props }: Readonly<Ic
       aria-hidden="true"
       {...props}
     >
-      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-      <path d="m9 12 2 2 4-4" />
+      {filled ? (
+        <>
+          <defs>
+            <mask id={maskId}>
+              <rect width="24" height="24" fill="white" />
+              <path
+                d="m9 12 2 2 4-4"
+                fill="none"
+                stroke="black"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </mask>
+          </defs>
+          <path
+            d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+            fill="currentColor"
+            stroke="none"
+            mask={`url(#${maskId})`}
+          />
+        </>
+      ) : (
+        <>
+          <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+          <path d="m9 12 2 2 4-4" />
+        </>
+      )}
     </svg>
   );
 }
@@ -109,7 +144,9 @@ export function ShieldCheckIcon({ className = 'w-5 h-5', ...props }: Readonly<Ic
  * 🏢 Building / Nationwide Branches Icon
  * Replaces generic world/globe emoji with institutional academy campus structures.
  */
-export function BuildingIcon({ className = 'w-5 h-5', ...props }: Readonly<IconProps>) {
+export function BuildingIcon({ className = 'w-5 h-5', filled = false, ...props }: Readonly<IconProps>) {
+  const maskId = useId();
+
   return (
     <svg
       className={className}
@@ -122,13 +159,34 @@ export function BuildingIcon({ className = 'w-5 h-5', ...props }: Readonly<IconP
       aria-hidden="true"
       {...props}
     >
-      <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
-      <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
-      <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
-      <path d="M10 6h4" />
-      <path d="M10 10h4" />
-      <path d="M10 14h4" />
-      <path d="M10 18h4" />
+      {filled ? (
+        <>
+          <defs>
+            <mask id={maskId}>
+              <rect width="24" height="24" fill="white" />
+              <path d="M10 6h4" stroke="black" strokeWidth="1.8" />
+              <path d="M10 10h4" stroke="black" strokeWidth="1.8" />
+              <path d="M10 14h4" stroke="black" strokeWidth="1.8" />
+              <path d="M10 18h4" stroke="black" strokeWidth="1.8" />
+            </mask>
+          </defs>
+          <g fill="currentColor" stroke="currentColor" strokeWidth="1" mask={`url(#${maskId})`}>
+            <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+            <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+            <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
+          </g>
+        </>
+      ) : (
+        <>
+          <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+          <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+          <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
+          <path d="M10 6h4" />
+          <path d="M10 10h4" />
+          <path d="M10 14h4" />
+          <path d="M10 18h4" />
+        </>
+      )}
     </svg>
   );
 }
@@ -137,7 +195,7 @@ export function BuildingIcon({ className = 'w-5 h-5', ...props }: Readonly<IconP
  * 📊 BarChart / Nationwide Executive BI Analytics Icon
  * Replaces colorful chart emoji with a clean institutional metrics graph.
  */
-export function BarChartIcon({ className = 'w-5 h-5', ...props }: Readonly<IconProps>) {
+export function BarChartIcon({ className = 'w-5 h-5', filled = false, ...props }: Readonly<IconProps>) {
   return (
     <svg
       className={className}
@@ -150,10 +208,21 @@ export function BarChartIcon({ className = 'w-5 h-5', ...props }: Readonly<IconP
       aria-hidden="true"
       {...props}
     >
-      <line x1="18" x2="18" y1="20" y2="10" />
-      <line x1="12" x2="12" y1="20" y2="4" />
-      <line x1="6" x2="6" y1="20" y2="14" />
-      <line x1="2" x2="22" y1="20" y2="20" />
+      {filled ? (
+        <>
+          <rect x="4" y="13" width="3.5" height="7" rx="0.75" fill="currentColor" stroke="none" />
+          <rect x="10.25" y="4" width="3.5" height="16" rx="0.75" fill="currentColor" stroke="none" />
+          <rect x="16.5" y="9" width="3.5" height="11" rx="0.75" fill="currentColor" stroke="none" />
+          <line x1="2" x2="22" y1="20" y2="20" />
+        </>
+      ) : (
+        <>
+          <line x1="18" x2="18" y1="20" y2="10" />
+          <line x1="12" x2="12" y1="20" y2="4" />
+          <line x1="6" x2="6" y1="20" y2="14" />
+          <line x1="2" x2="22" y1="20" y2="20" />
+        </>
+      )}
     </svg>
   );
 }
