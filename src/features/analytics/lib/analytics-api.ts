@@ -2,7 +2,11 @@ import type { AdminTicket } from '../../admin/lib/admin-api';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:5000';
 
+export type AnalyticsRange = '7d' | '30d' | '90d' | 'all';
+export type BranchHealthStatus = 'excellent' | 'warning' | 'critical' | 'no_data';
+
 export interface ExecutiveSummary {
+  range?: AnalyticsRange;
   totalTickets: number;
   openTickets: number;
   inProgressTickets: number;
@@ -13,9 +17,11 @@ export interface ExecutiveSummary {
   everReopenedTickets: number;
   centralEscalatedReopens: number;
   rejectedTickets: number;
+  overdueTickets: number;
   escalatedCount: number;
   resolutionRate: number;
   reopenRate: number;
+  slaComplianceRate: number | null;
   averageResolutionHours: number;
   averageStudentRating: number | null;
   ratedTicketsCount: number;
@@ -30,10 +36,80 @@ export interface BranchAnalytics {
   closed: number;
   inProgress: number;
   reopened: number;
+  rejected: number;
+  overdueCount: number;
   everReopened: number;
   escalated: number;
   resolutionRate: number;
+  rejectionRate: number;
   reopenRate: number;
+  avgResponseHours: number | null;
+  slaComplianceRate: number | null;
+  healthStatus: BranchHealthStatus;
+}
+
+export interface DepartmentAnalytics {
+  departmentId: string;
+  name: string;
+  code: string;
+  total: number;
+  resolved: number;
+  inProgress: number;
+  reopened: number;
+  rejected: number;
+  overdueCount: number;
+  resolutionRate: number;
+  reopenRate: number;
+  avgResponseHours: number | null;
+  slaComplianceRate: number | null;
+}
+
+export interface StalledTicket {
+  _id: string;
+  ticketNumber: string;
+  subject: string;
+  category: string;
+  priority: string;
+  status: string;
+  departmentName: string;
+  createdAt: string;
+  dispatchedAt: string | null;
+  elapsedHours: number;
+  isOverdue: boolean;
+  reopenCount: number;
+}
+
+export interface BranchScorecard {
+  range: AnalyticsRange;
+  branch: {
+    branchId: string;
+    name: string;
+    code: string;
+  };
+  kpis: {
+    total: number;
+    resolved: number;
+    closed: number;
+    inProgress: number;
+    reopened: number;
+    rejected: number;
+    overdueCount: number;
+    everReopened: number;
+    escalated: number;
+    resolutionRate: number;
+    rejectionRate: number;
+    reopenRate: number;
+    avgResponseHours: number | null;
+    academyAvgResponseHours: number | null;
+    benchmarkDeltaPercent: number | null;
+    slaComplianceRate: number | null;
+    averageStudentRating: number | null;
+    ratedTicketsCount: number;
+    healthStatus: BranchHealthStatus;
+  };
+  departmentBreakdown: DepartmentAnalytics[];
+  categoryBreakdown: CategoryAnalytics[];
+  stalledTickets: StalledTicket[];
 }
 
 export interface StaffReopenAnalytics {
@@ -56,8 +132,17 @@ export interface CategoryAnalytics {
   percentage: number;
 }
 
-export async function fetchExecutiveSummary(token: string): Promise<ExecutiveSummary> {
-  const res = await fetch(`${API_BASE_URL}/analytics/summary`, {
+function appendRangeParam(url: string, range?: AnalyticsRange): string {
+  if (!range || range === 'all') return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}range=${encodeURIComponent(range)}`;
+}
+
+export async function fetchExecutiveSummary(
+  token: string,
+  range: AnalyticsRange = 'all',
+): Promise<ExecutiveSummary> {
+  const res = await fetch(appendRangeParam(`${API_BASE_URL}/analytics/summary`, range), {
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -72,8 +157,11 @@ export async function fetchExecutiveSummary(token: string): Promise<ExecutiveSum
   return data;
 }
 
-export async function fetchBranchBreakdown(token: string): Promise<BranchAnalytics[]> {
-  const res = await fetch(`${API_BASE_URL}/analytics/branches`, {
+export async function fetchBranchBreakdown(
+  token: string,
+  range: AnalyticsRange = 'all',
+): Promise<BranchAnalytics[]> {
+  const res = await fetch(appendRangeParam(`${API_BASE_URL}/analytics/branches`, range), {
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -88,8 +176,37 @@ export async function fetchBranchBreakdown(token: string): Promise<BranchAnalyti
   return data;
 }
 
-export async function fetchStaffReopenMetrics(token: string): Promise<StaffReopenAnalytics[]> {
-  const res = await fetch(`${API_BASE_URL}/analytics/staff-reopen`, {
+export async function fetchBranchScorecard(
+  token: string,
+  branchId: string,
+  range: AnalyticsRange = 'all',
+): Promise<BranchScorecard> {
+  const res = await fetch(
+    appendRangeParam(
+      `${API_BASE_URL}/analytics/branches/${encodeURIComponent(branchId)}`,
+      range,
+    ),
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      cache: 'no-store',
+    },
+  );
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || 'فشل تحميل بطاقة أداء الفرع');
+  }
+  return data;
+}
+
+export async function fetchStaffReopenMetrics(
+  token: string,
+  range: AnalyticsRange = 'all',
+): Promise<StaffReopenAnalytics[]> {
+  const res = await fetch(appendRangeParam(`${API_BASE_URL}/analytics/staff-reopen`, range), {
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -104,8 +221,11 @@ export async function fetchStaffReopenMetrics(token: string): Promise<StaffReope
   return data;
 }
 
-export async function fetchCategoryBreakdown(token: string): Promise<CategoryAnalytics[]> {
-  const res = await fetch(`${API_BASE_URL}/analytics/categories`, {
+export async function fetchCategoryBreakdown(
+  token: string,
+  range: AnalyticsRange = 'all',
+): Promise<CategoryAnalytics[]> {
+  const res = await fetch(appendRangeParam(`${API_BASE_URL}/analytics/categories`, range), {
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -120,7 +240,11 @@ export async function fetchCategoryBreakdown(token: string): Promise<CategoryAna
   return data;
 }
 
-export async function fetchPresidentEscalations(token: string, limit = 20, cursor?: string | null): Promise<{
+export async function fetchPresidentEscalations(
+  token: string,
+  limit = 20,
+  cursor?: string | null,
+): Promise<{
   items: AdminTicket[];
   nextCursor: string | null;
   hasMore: boolean;
@@ -147,8 +271,11 @@ export async function fetchPresidentEscalations(token: string, limit = 20, curso
   return data;
 }
 
-export async function downloadCsvReport(token: string): Promise<void> {
-  const res = await fetch(`${API_BASE_URL}/analytics/export/csv`, {
+export async function downloadCsvReport(
+  token: string,
+  range: AnalyticsRange = 'all',
+): Promise<void> {
+  const res = await fetch(appendRangeParam(`${API_BASE_URL}/analytics/export/csv`, range), {
     headers: {
       Authorization: `Bearer ${token}`,
     },
@@ -162,7 +289,7 @@ export async function downloadCsvReport(token: string): Promise<void> {
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `sams-complaints-report-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `sams-complaints-report-${range}-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
