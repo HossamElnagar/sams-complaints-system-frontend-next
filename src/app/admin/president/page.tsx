@@ -418,7 +418,7 @@ export default function PresidentBiDashboardPage() {
           <div className="flex items-center gap-4">
             <div className="relative w-16 h-16">
               <Image
-                src="/images/SAMS شعار الاكاديمية.jpeg"
+                src="/images/sams-logo.jpeg"
                 alt="شعار الأكاديمية"
                 fill
                 className="object-contain"

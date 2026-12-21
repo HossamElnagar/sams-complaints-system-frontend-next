@@ -28,7 +28,7 @@ export function HomeContent() {
         {/* Background Image: Academy Campus Gate */}
         <div className="absolute inset-0 z-0">
           <Image
-            src="/images/صورة الاكاديمية SAMS.jpg"
+            src="/images/campus-gate.jpg"
             alt="مبنى وبوابة أكاديمية السادات للعلوم الإدارية"
             fill
             className="object-cover object-center"
@@ -78,7 +78,7 @@ export function HomeContent() {
             <div className="relative shrink-0">
               <div className="relative w-56 h-72 sm:w-64 sm:h-80 rounded-2xl overflow-hidden shadow-2xl ring-4 ring-[#c59b27]/80">
                 <Image
-                  src="/images/العميد.jpg"
+                  src="/images/president-portrait.jpg"
                   alt="عميد أكاديمية السادات للعلوم الإدارية"
                   fill
                   className="object-cover object-top"

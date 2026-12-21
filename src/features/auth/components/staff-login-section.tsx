@@ -86,7 +86,7 @@ export function StaffLoginSection() {
         <div className="text-center mb-6">
           <div className="relative w-16 h-16 mx-auto mb-3 overflow-hidden rounded-full ring-2 ring-[#c59b27]/60 bg-white p-0.5 shadow-xs">
             <Image
-              src="/images/SAMS شعار الاكاديمية.jpeg"
+              src="/images/sams-logo.jpeg"
               alt="شعار أكاديمية السادات للعلوم الإدارية"
               width={64}
               height={64}

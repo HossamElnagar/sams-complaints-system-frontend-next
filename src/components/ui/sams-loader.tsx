@@ -105,7 +105,7 @@ export function SamsLoader({
           style={{ width: resolvedLogoSize, height: resolvedLogoSize }}
         >
           <Image
-            src="/images/SAMS شعار الاكاديمية.jpeg"
+            src="/images/sams-logo.jpeg"
             alt="شعار أكاديمية السادات للعلوم الإدارية"
             width={resolvedLogoSize}
             height={resolvedLogoSize}

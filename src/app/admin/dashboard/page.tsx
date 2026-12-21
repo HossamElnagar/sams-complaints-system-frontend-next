@@ -1690,7 +1690,7 @@ export default function AdminDashboardPage() {
                   <div className="flex items-center gap-2.5">
                     <div className="relative w-9 h-9 rounded-full overflow-hidden ring-2 ring-[#c59b27]/80 bg-white p-0.5 shrink-0">
                       <Image
-                        src="/images/SAMS شعار الاكاديمية.jpeg"
+                        src="/images/sams-logo.jpeg"
                         alt="شعار أكاديمية السادات"
                         fill
                         sizes="36px"
@@ -1737,7 +1737,7 @@ export default function AdminDashboardPage() {
                 >
                   <div className="relative w-full h-full">
                     <Image
-                      src="/images/SAMS شعار الاكاديمية.jpeg"
+                      src="/images/sams-logo.jpeg"
                       alt=""
                       fill
                       sizes="(max-width: 1024px) 90vw, 1024px"

@@ -84,7 +84,7 @@ export function Header() {
           <Link href="/" className="flex items-center gap-3 group">
             <div className="relative w-14 h-14 overflow-hidden rounded-full ring-2 ring-[#c59b27]/60 group-hover:ring-[#c59b27] transition-all bg-white p-0.5 shrink-0">
               <Image
-                src="/images/SAMS شعار الاكاديمية.jpeg"
+                src="/images/sams-logo.jpeg"
                 alt="شعار أكاديمية السادات للعلوم الإدارية"
                 width={56}
                 height={56}

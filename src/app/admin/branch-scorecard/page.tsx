@@ -148,7 +148,7 @@ export default function BranchDeanScorecardPage() {
           <div className="flex items-center gap-4">
             <div className="relative w-14 h-14">
               <Image
-                src="/images/SAMS شعار الاكاديمية.jpeg"
+                src="/images/sams-logo.jpeg"
                 alt="شعار الأكاديمية"
                 fill
                 className="object-contain"
