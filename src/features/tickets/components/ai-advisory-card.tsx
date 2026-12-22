@@ -67,12 +67,12 @@ export function AiAdvisoryCard({ analysis }: AiAdvisoryCardProps) {
       </div>
 
       <div className="space-y-4">
-        {/* Model 1: Summary */}
+        {/* AI Summary */}
         {analysis.summary && (
           <div>
             <div className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1.5">
               <FileCheckIcon className="w-4 h-4 text-[#c59b27]" />
-              <span>الموجز الاستشاري لمحتوى الشكوى (Model 1):</span>
+              <span>الموجز الاستشاري التلخيصي لمحتوى الشكوى:</span>
             </div>
             <p className="text-sm text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-900/80 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 leading-relaxed">
               {analysis.summary}
@@ -80,12 +80,12 @@ export function AiAdvisoryCard({ analysis }: AiAdvisoryCardProps) {
           </div>
         )}
 
-        {/* Model 2: Routing Prediction */}
+        {/* AI Routing Prediction */}
         {(analysis.recommendedBranch || analysis.recommendedDepartment) && (
           <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
             <div className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1.5">
               <CompassIcon className="w-4 h-4 text-[#1b497e] dark:text-blue-400" />
-              <span>توصية جهة الاختصاص المقترحة (Model 2):</span>
+              <span>توصية جهة الاختصاص المقترحة (تحليل الذكاء الاصطناعي):</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 text-xs">

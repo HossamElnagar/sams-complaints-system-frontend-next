@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-arabic), "Readex Pro", "SF Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
@@ -20,17 +26,15 @@
   --input-border: #cbd5e1;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #06111f;
-    --foreground: #f1f5f9;
-    
-    --card-bg: #0c1c30;
-    --card-border: #1a3250;
-    --text-muted: #94a3b8;
-    --input-bg: #091626;
-    --input-border: #1e3a5f;
-  }
+.dark {
+  --background: #06111f;
+  --foreground: #f1f5f9;
+  
+  --card-bg: #0c1c30;
+  --card-border: #1a3250;
+  --text-muted: #94a3b8;
+  --input-bg: #091626;
+  --input-border: #1e3a5f;
 }
 
 html {
@@ -42,7 +46,9 @@ html {
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Cairo", "Almarai", "Tajawal", sans-serif;
+  font-family: var(--font-arabic), "Readex Pro", "SF Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -57,4 +63,128 @@ body {
   background-color: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 1rem;
+}
+
+/* SAMS Institutional Orbital Loader Keyframes */
+@keyframes sams-orbit-cw {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sams-orbit-ccw {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.sams-orbit-primary {
+  transform-origin: center;
+  animation: sams-orbit-cw 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.sams-orbit-accent {
+  transform-origin: center;
+  animation: sams-orbit-ccw 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* SAMS Header Portal Navigation — Diagonal Institutional Navy Sweep */
+.sams-portal-nav-link {
+  position: relative;
+  height: 100%;
+  margin: 0;
+  border-radius: 4px;
+  color: #000000;
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 2px solid transparent;
+  border-right: 2px solid transparent;
+  background-color: #ffffff;
+  background-image: linear-gradient(
+    225deg,
+    #0f2942 0%,
+    #0f2942 49.8%,
+    #ffffff 50.2%,
+    #ffffff 100%
+  );
+  background-size: 260% 260%;
+  background-position: 0% 100%;
+  background-repeat: no-repeat;
+  background-clip: padding-box;
+  transition:
+    background-position 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sams-portal-nav-link:hover,
+.sams-portal-nav-link:focus-visible {
+  background-position: 100% 0%;
+  color: #ffffff;
+}
+
+.sams-portal-nav-link:active,
+.sams-portal-nav-link[data-active='true'] {
+  background-position: 100% 0%;
+  color: #ffffff;
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+
+.sams-portal-nav-link svg {
+  color: currentColor;
+  transition:
+    color 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    fill 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    stroke 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark .sams-portal-nav-link {
+  color: #ffffff;
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 2px solid transparent;
+  border-right: 2px solid transparent;
+  background-color: #0c1c30;
+  background-image: linear-gradient(
+    225deg,
+    #1b497e 0%,
+    #1b497e 49.8%,
+    #0c1c30 50.2%,
+    #0c1c30 100%
+  );
+  background-size: 260% 260%;
+  background-position: 0% 100%;
+}
+
+.dark .sams-portal-nav-link:hover,
+.dark .sams-portal-nav-link:focus-visible {
+  background-position: 100% 0%;
+  color: #ffffff;
+}
+
+.dark .sams-portal-nav-link:active,
+.dark .sams-portal-nav-link[data-active='true'] {
+  background-position: 100% 0%;
+  color: #ffffff;
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sams-orbit-primary,
+  .sams-orbit-accent {
+    animation: none;
+  }
+
+  .sams-portal-nav-link,
+  .sams-portal-nav-link svg {
+    transition: none;
+  }
 }
